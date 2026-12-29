@@ -6,6 +6,8 @@ import { StatusBar, Style } from '@capacitor/status-bar'
 
 import './App.css'
 import App from './App.jsx'
+import './EgcButtons.css'
+import './EgcScrollReveal.css'
 import BackButtonHandler from "./components/BackButtonHandler.jsx";
 import { initializeOfflineStorage } from "./services/offlineStorage.js";
 import { NetworkStatusProvider } from "./services/NetworkStatus.jsx";

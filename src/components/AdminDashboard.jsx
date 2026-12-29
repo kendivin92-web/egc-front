@@ -553,7 +553,7 @@ function RegistrationExportButtons({ onExport, disabled = false, scope = "single
 
 const CHURCH_STATUSES = ["Assistant(e)", "En service", "En formation"];
 const CHURCH_ROLES = [
-  "Accueil", "Chantre", "Sonorisation", "Sécurité",
+  "Accueil", "Intégration", "Chantre", "Sonorisation", "Sécurité",
   "Logistique", "NTIC", "Administration", "Communication", "Traduction",
   "Chef de département",
 ];
@@ -749,6 +749,7 @@ function RegistrationRecord({
   token,
   onSessionExpired,
   onUpdate,
+  onDeleteMember,
   onTrainingStatusChange,
   churchRoles = CHURCH_ROLES,
   showTrainingStatus = false,
@@ -871,6 +872,15 @@ function RegistrationRecord({
         {registration.member_username && (
           <p>Nom de compte : <strong>{registration.member_username}</strong></p>
         )}
+        {registration.activity_key === "membership:egc-mobile" && (
+          <p className={`admin-member-presence${registration.is_online ? " is-online" : ""}`}>
+            {registration.is_online
+              ? "En ligne"
+              : registration.last_seen_at
+                ? `Hors ligne · dernière présence ${formatDate(registration.last_seen_at)}`
+                : "Aucune connexion enregistrée"}
+          </p>
+        )}
         {(registration.address || registration.city || registration.district) && (
           <p>
             {registration.address || "Adresse non renseignée"}
@@ -888,6 +898,16 @@ function RegistrationRecord({
       </div>
       {canChangeStatus && (
         <RegistrationStatusActions registration={registration} onUpdate={onUpdate} />
+      )}
+      {registration.activity_key === "membership:egc-mobile" && onDeleteMember && (
+        <button
+          type="button"
+          className="admin-reject-button admin-member-delete"
+          onClick={() => onDeleteMember(registration)}
+        >
+          <Trash2 size={14} aria-hidden="true" />
+          Supprimer
+        </button>
       )}
     </article>
   );
@@ -1057,6 +1077,133 @@ function AdminCreateMember({ token, onSessionExpired, onCreated }) {
           {copyMessage && <span>{copyMessage}</span>}
         </div>
       )}
+    </section>
+  );
+}
+
+function AdminMemberBroadcast({ token, onSessionExpired }) {
+  const [filterType, setFilterType] = useState("all");
+  const [filterValue, setFilterValue] = useState("");
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [sending, setSending] = useState(false);
+
+  const submit = async (event) => {
+    event.preventDefault();
+    setSending(true);
+    setError("");
+    setNotice("");
+    try {
+      const filter = { type: filterType };
+      if (filterValue) filter.value = filterValue;
+      const response = await fetch(`${API}/api/admin/messages`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ title, body, filter }),
+      });
+      const data = await response.json();
+      if (response.status === 401) {
+        onSessionExpired();
+        return;
+      }
+      if (!response.ok) {
+        throw new Error(data?.message || "Impossible d’envoyer ce courrier.");
+      }
+      setTitle("");
+      setBody("");
+      setNotice(`Courrier envoyé à ${data.recipientCount} membre(s).`);
+    } catch (requestError) {
+      console.error("Member broadcast failed:", requestError);
+      setError(requestError.message || "Impossible d’envoyer ce courrier.");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <section className="admin-content admin-member-broadcast">
+      <div className="admin-list-heading">
+        <div>
+          <h2>Écrire aux membres et aux serviteurs</h2>
+          <p>Le courrier apparaîtra dans « Mon courrier » dans l’application mobile.</p>
+        </div>
+      </div>
+      <form className="admin-member-broadcast-form" onSubmit={submit}>
+        <label>
+          <span>Destinataires</span>
+          <select
+            value={filterType}
+            onChange={(event) => {
+              setFilterType(event.target.value);
+              setFilterValue("");
+            }}
+          >
+            <option value="all">Tous les membres</option>
+            <option value="servants">Serviteurs avec fonction validée</option>
+            <option value="function">Filtrer par fonction</option>
+            <option value="status">Filtrer par statut du compte</option>
+          </select>
+        </label>
+        {filterType === "function" && (
+          <label>
+            <span>Fonction</span>
+            <select
+              value={filterValue}
+              onChange={(event) => setFilterValue(event.target.value)}
+              required
+            >
+              <option value="">Choisir une fonction</option>
+              {CHURCH_ROLES.map((role) => (
+                <option key={role} value={role}>{role}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        {filterType === "status" && (
+          <label>
+            <span>Statut du compte</span>
+            <select
+              value={filterValue}
+              onChange={(event) => setFilterValue(event.target.value)}
+              required
+            >
+              <option value="">Choisir un statut</option>
+              <option value="pending">En attente</option>
+              <option value="confirmed">Validé</option>
+              <option value="rejected">Refusé</option>
+            </select>
+          </label>
+        )}
+        <label>
+          <span>Objet</span>
+          <input
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            maxLength={120}
+            required
+          />
+        </label>
+        <label className="admin-member-broadcast-body">
+          <span>Message</span>
+          <textarea
+            value={body}
+            onChange={(event) => setBody(event.target.value)}
+            maxLength={12000}
+            rows={5}
+            required
+          />
+        </label>
+        <button className="admin-primary-button" disabled={sending} type="submit">
+          {sending ? "Envoi…" : "Envoyer le courrier"}
+        </button>
+      </form>
+      {error && <p className="admin-error" role="alert">{error}</p>}
+      {notice && <p className="admin-notice" role="status">{notice}</p>}
     </section>
   );
 }
@@ -2339,6 +2486,20 @@ export default function AdminDashboard() {
     refreshAfterPermissionChange,
   ]);
 
+  useEffect(() => {
+    const token = session?.token;
+    if (!token || !["members", "servants"].includes(section)) return undefined;
+    let active = true;
+    const refreshPresence = () => {
+      if (active) void loadData(token, section, registrationPage);
+    };
+    const interval = window.setInterval(refreshPresence, 30_000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [loadData, registrationPage, section, session?.token]);
+
   const loadTestimonies = useCallback(async (token, signal) => {
     try {
       const response = await fetch(`${API}/api/admin/testimonies`, {
@@ -2826,6 +2987,48 @@ export default function AdminDashboard() {
     }
   };
 
+  const deleteMemberAccount = async (registration, selectedSection = "members") => {
+    const fullName = `${registration.first_name} ${registration.last_name}`.trim();
+    if (!window.confirm(
+      `Supprimer définitivement le compte de ${fullName} ainsi que ses formations, prières, témoignages, dons et progressions ? Cette action est irréversible.`,
+    )) {
+      return;
+    }
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch(
+        `${API}/api/admin/members/${registration.id}`,
+        {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${session.token}` },
+        },
+      );
+      if (response.status === 401) {
+        expireSession();
+        return;
+      }
+      if (response.status === 403) {
+        refreshAfterPermissionChange();
+        return;
+      }
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.message || "Suppression définitive impossible.");
+      }
+      setNotice(
+        data.cleanupWarnings > 0
+          ? `Compte de ${fullName} supprimé. Certains fichiers associés n’ont pas pu être effacés.`
+          : `Compte de ${fullName} et données associées supprimés définitivement.`,
+      );
+      setLoading(true);
+      await loadData(session.token, selectedSection, registrationPage);
+    } catch (requestError) {
+      console.error("Permanent member deletion failed:", requestError);
+      setError(requestError.message || "Suppression définitive impossible.");
+    }
+  };
+
   const updateTestimonyStatus = async (testimony, published) => {
     setError("");
     setNotice("");
@@ -3242,6 +3445,7 @@ export default function AdminDashboard() {
                     <th scope="col">Modifier la fonction</th>
                     <th scope="col">Demande de serviteur</th>
                     <th scope="col">Compte</th>
+                    <th scope="col">Présence mobile</th>
                     <th scope="col">Inscription</th>
                     <th scope="col">Actions</th>
                   </tr>
@@ -3348,6 +3552,28 @@ export default function AdminDashboard() {
                           <span className="admin-member-username">{registration.member_username}</span>
                         )}
                       </td>
+                      <td>
+                        {registration.activity_key === "membership:egc-mobile" ? (
+                          <>
+                            <span
+                              className={`admin-member-presence${registration.is_online ? " is-online" : ""}`}
+                            >
+                              {registration.is_online
+                                ? "En ligne"
+                                : registration.last_seen_at
+                                  ? "Hors ligne"
+                                  : "Jamais connecté"}
+                            </span>
+                            <span className="admin-member-last-seen">
+                              {registration.last_seen_at
+                                ? `Dernière présence · ${formatDate(registration.last_seen_at)}`
+                                : "Aucune connexion"}
+                            </span>
+                          </>
+                        ) : (
+                          <span>Pas de compte mobile</span>
+                        )}
+                      </td>
                       <td>{formatDate(registration.created_at)}</td>
                       <td>
                         <RegistrationStatusActions
@@ -3361,6 +3587,16 @@ export default function AdminDashboard() {
                           )}
                           disabled={exporting}
                         />
+                        {registration.activity_key === "membership:egc-mobile" && (
+                          <button
+                            type="button"
+                            className="admin-reject-button admin-member-delete"
+                            onClick={() => deleteMemberAccount(registration)}
+                          >
+                            <Trash2 size={14} aria-hidden="true" />
+                            Supprimer
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -3376,6 +3612,8 @@ export default function AdminDashboard() {
                   token={session.token}
                   onSessionExpired={expireSession}
                   onUpdate={updateRegistrationProfile}
+                  onDeleteMember={(record) =>
+                    deleteMemberAccount(record, directory)}
                   churchRoles={servantRoles}
                   onTrainingStatusChange={(record, trainingStatus) => updateRegistrationProfile(
                     record,
@@ -4178,6 +4416,10 @@ export default function AdminDashboard() {
               setLoading(true);
               loadData(session.token, "members", registrationPage);
             }}
+          />
+          <AdminMemberBroadcast
+            token={session.token}
+            onSessionExpired={expireSession}
           />
           {renderDirectorySection("members")}
         </>

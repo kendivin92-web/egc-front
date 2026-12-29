@@ -1,0 +1,114 @@
+:root {
+  --egc-button-gold: #c9a24d;
+  --egc-button-black: #0d0d0d;
+  --egc-button-charcoal: #141414;
+  --egc-button-white: #ffffff;
+  --egc-button-soft: #f7f7f7;
+  --egc-button-motion: 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#root :is(button, [role="button"], a[class*="button"], .egc-menu-quick-link, .egc-menu-link, .egc-menu-donate, .editorial-give-link, .editorial-arrow-link):not([class*="admin"] *):not(:disabled):not([aria-disabled="true"]) {
+  font-family: Inter, Arial, sans-serif;
+  transition:
+    transform var(--egc-button-motion),
+    opacity var(--egc-button-motion);
+}
+
+@media (hover: hover) {
+  #root :is(button, [role="button"], a[class*="button"], .egc-menu-quick-link, .egc-menu-link, .egc-menu-donate, .editorial-give-link, .editorial-arrow-link):not([class*="admin"] *):not(:disabled):not([aria-disabled="true"]):not([aria-pressed="true"]):not([aria-selected="true"]):not([aria-current]):not(.is-active):not(.is-selected):not([class*="dots"]):hover {
+    transform: translateY(-2px);
+    color: var(--egc-button-black) !important;
+    background-color: var(--egc-button-soft) !important;
+    border-color: var(--egc-button-gold) !important;
+    outline: 1px solid var(--egc-button-gold);
+    outline-offset: -1px;
+  }
+}
+
+#root :is(button, [role="button"], a[class*="button"], .egc-menu-quick-link, .egc-menu-link, .egc-menu-donate, .editorial-give-link, .editorial-arrow-link):not([class*="admin"] *):not(:disabled):not([aria-disabled="true"]):focus-visible {
+  transform: translateY(-2px);
+  color: var(--egc-button-black) !important;
+  background-color: var(--egc-button-soft) !important;
+  border-color: var(--egc-button-gold) !important;
+  outline: 3px solid var(--egc-button-gold) !important;
+  outline-offset: 3px;
+}
+
+#root :is(button, [role="button"], a[class*="button"], .egc-menu-quick-link, .egc-menu-link, .egc-menu-donate, .editorial-give-link, .editorial-arrow-link):not([class*="admin"] *):not(:disabled):not([aria-disabled="true"]) > svg:last-child {
+  transition: transform var(--egc-button-motion), opacity var(--egc-button-motion);
+}
+
+@media (hover: hover) {
+  #root :is(button, [role="button"], a[class*="button"], .egc-menu-quick-link, .egc-menu-link, .egc-menu-donate, .editorial-give-link, .editorial-arrow-link):not([class*="admin"] *):not(:disabled):not([aria-disabled="true"]):hover > svg:last-child {
+    transform: translateX(3px);
+  }
+}
+
+.egc-action-button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 0.75rem 1.2rem;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  background: var(--egc-button-gold);
+  color: var(--egc-button-black);
+  cursor: pointer;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+}
+
+.egc-action-button--secondary {
+  border-color: var(--egc-button-gold);
+  background: var(--egc-button-charcoal);
+  color: var(--egc-button-white);
+}
+
+.egc-action-button:disabled,
+.egc-action-button[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.egc-action-button--editorial {
+  border-radius: 0.5rem;
+}
+
+.egc-action-button--secondary:hover,
+.egc-action-button--secondary:focus-visible {
+  color: var(--egc-button-black);
+}
+
+.egc-action-arrow {
+  flex: 0 0 auto;
+  transition: transform var(--egc-button-motion), opacity var(--egc-button-motion);
+}
+
+.egc-action-button:hover .egc-action-arrow,
+.egc-action-button:focus-visible .egc-action-arrow {
+  transform: translateX(3px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #root :is(button, [role="button"], a[class*="button"], .egc-menu-quick-link, .egc-menu-link, .egc-menu-donate, .editorial-give-link, .editorial-arrow-link):not([class*="admin"] *),
+  #root :is(button, [role="button"], a[class*="button"], .egc-menu-quick-link, .egc-menu-link, .egc-menu-donate, .editorial-give-link, .editorial-arrow-link):not([class*="admin"] *) > svg:last-child,
+  .egc-action-arrow {
+    transition: none !important;
+  }
+
+  #root :is(button, [role="button"], a[class*="button"], .egc-menu-quick-link, .egc-menu-link, .egc-menu-donate, .editorial-give-link, .editorial-arrow-link):not([class*="admin"] *):hover,
+  #root :is(button, [role="button"], a[class*="button"], .egc-menu-quick-link, .egc-menu-link, .egc-menu-donate, .editorial-give-link, .editorial-arrow-link):not([class*="admin"] *):focus-visible,
+  #root :is(button, [role="button"], a[class*="button"], .egc-menu-quick-link, .egc-menu-link, .egc-menu-donate, .editorial-give-link, .editorial-arrow-link):not([class*="admin"] *):hover > svg:last-child,
+  #root :is(button, [role="button"], a[class*="button"], .egc-menu-quick-link, .egc-menu-link, .egc-menu-donate, .editorial-give-link, .editorial-arrow-link):not([class*="admin"] *):focus-visible > svg:last-child,
+  .egc-action-button:hover .egc-action-arrow,
+  .egc-action-button:focus-visible .egc-action-arrow {
+    transform: none !important;
+  }
+}

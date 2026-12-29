@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,19 +8,24 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:egc_flutter/main.dart';
 
-Future<void> _pumpBibleReader(WidgetTester tester) async {
+Future<void> _pumpBibleReader(WidgetTester tester, {ThemeData? theme}) async {
   tester.view.physicalSize = const Size(393, 852);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(const SizedBox.shrink());
-  await tester.pumpWidget(const MaterialApp(home: BibleReaderScreen()));
+  await tester.pumpWidget(
+    MaterialApp(theme: theme, home: const BibleReaderScreen()),
+  );
   for (var attempt = 0; attempt < 20; attempt++) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 100)),
     );
     await tester.pump();
-    if (find.text('La Sainte Bible').evaluate().isNotEmpty ||
+    if (find
+            .byKey(const ValueKey('bible-intro-carousel'))
+            .evaluate()
+            .isNotEmpty ||
         find
             .text('Impossible de charger la Bible hors ligne.')
             .evaluate()
@@ -32,6 +38,58 @@ Future<void> _pumpBibleReader(WidgetTester tester) async {
 Future<void> _pumpTransition(WidgetTester tester) async {
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 300));
+}
+
+Future<void> _showHomeCarouselVerse(WidgetTester tester) async {
+  final verseSlide = _homeCarouselVerseSlideFinder();
+  final carousel = find.byKey(const ValueKey('home-carousel-page-view'));
+  for (var attempt = 0; attempt < 8; attempt++) {
+    if (verseSlide.evaluate().isNotEmpty) return;
+    await tester.drag(carousel, const Offset(-320, 0));
+    await tester.pumpAndSettle();
+  }
+}
+
+Finder _homeCarouselVerseSlideFinder() => find.byWidgetPredicate((widget) {
+  final key = widget.key;
+  return key is ValueKey<String> &&
+      key.value.startsWith('home-carousel-bible-verse-');
+});
+
+String _homeCarouselVerseSlideKey(WidgetTester tester) {
+  final slide = tester.widget<Padding>(_homeCarouselVerseSlideFinder());
+  return (slide.key! as ValueKey<String>).value;
+}
+
+Future<void> _waitForHomeCarouselVerse(WidgetTester tester) async {
+  final translation = find.byKey(
+    const ValueKey('home-carousel-verse-translation'),
+  );
+  for (var attempt = 0; attempt < 100; attempt++) {
+    if (translation.evaluate().isNotEmpty) return;
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pump();
+  }
+}
+
+Future<void> _waitForHomeCarouselVerseRefresh(
+  WidgetTester tester,
+  String previousKey,
+) async {
+  final verseSlide = _homeCarouselVerseSlideFinder();
+  for (var attempt = 0; attempt < 30; attempt++) {
+    await _showHomeCarouselVerse(tester);
+    if (verseSlide.evaluate().isNotEmpty &&
+        _homeCarouselVerseSlideKey(tester) != previousKey) {
+      return;
+    }
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pump();
+  }
 }
 
 Future<void> _pumpReadingPlanScreen(WidgetTester tester) async {
@@ -61,6 +119,101 @@ Future<void> _waitForReadingPassage(WidgetTester tester) async {
       break;
     }
   }
+}
+
+Future<void> _pumpPersonalizedReadingPlan(WidgetTester tester) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: DefaultAssetBundle(
+        bundle: _PersonalizedPlanAssetBundle(),
+        child: const PersonalizedReadingPlanScreen(),
+      ),
+    ),
+  );
+  for (var attempt = 0; attempt < 20; attempt++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pump();
+    if (find
+            .byKey(const ValueKey('personalized-theme-amour'))
+            .evaluate()
+            .isNotEmpty ||
+        find
+            .text('Impossible de charger le texte biblique.')
+            .evaluate()
+            .isNotEmpty) {
+      break;
+    }
+  }
+}
+
+class _PersonalizedPlanAssetBundle extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) async {
+    throw FlutterError('Unexpected binary asset request: $key');
+  }
+
+  @override
+  Future<String> loadString(String key, {bool cache = true}) async {
+    if (key != 'assets/bible.json') {
+      throw FlutterError('Unexpected asset request: $key');
+    }
+    return jsonEncode({
+      'Testaments': [
+        {
+          'Books': [
+            {
+              'Text': 'Jean',
+              'Chapters': List.generate(
+                14,
+                (chapter) => {
+                  'Verses': chapter == 13
+                      ? List.generate(27, (_) => {'Text': 'Texte de test'})
+                      : [],
+                },
+              ),
+            },
+          ],
+        },
+      ],
+    });
+  }
+}
+
+ThemeData _contrastTestTheme(Brightness brightness) {
+  final isDark = brightness == Brightness.dark;
+  final colorScheme =
+      ColorScheme.fromSeed(seedColor: egcBlue, brightness: brightness).copyWith(
+        primary: isDark ? const Color(0xFF3E70B1) : egcBlue,
+        onPrimary: Colors.white,
+        surface: isDark ? const Color(0xFF132337) : Colors.white,
+        onSurface: isDark ? egcSoftWhite : const Color(0xFF17243B),
+        onSurfaceVariant: isDark
+            ? const Color(0xFFADB8C7)
+            : const Color(0xFF626E80),
+        outlineVariant: isDark
+            ? const Color(0xFF324256)
+            : const Color(0xFFE5E3DD),
+      );
+  return ThemeData(
+    colorScheme: colorScheme,
+    scaffoldBackgroundColor: isDark
+        ? const Color(0xFF0A1624)
+        : const Color(0xFFF5F7FB),
+  );
+}
+
+void _expectContrast(Color foreground, Color background) {
+  final foregroundLuminance = foreground.computeLuminance();
+  final backgroundLuminance = background.computeLuminance();
+  final lighter = foregroundLuminance > backgroundLuminance
+      ? foregroundLuminance
+      : backgroundLuminance;
+  final darker = foregroundLuminance > backgroundLuminance
+      ? backgroundLuminance
+      : foregroundLuminance;
+  expect((lighter + 0.05) / (darker + 0.05), greaterThanOrEqualTo(4.5));
 }
 
 void main() {
@@ -113,6 +266,99 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.widget<Text>(find.text('720p')).style?.color, egcSoftWhite);
+  });
+
+  testWidgets('YouTube player offers landscape-friendly quality choices', (
+    WidgetTester tester,
+  ) async {
+    String? selectedQuality;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          backgroundColor: Colors.black,
+          body: YoutubeQualitySelector(
+            value: 'Auto',
+            dark: true,
+            onChanged: (quality) => selectedQuality = quality,
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('youtube-quality-selector')));
+    await tester.pumpAndSettle();
+    expect(find.text('1080p'), findsOneWidget);
+    await tester.tap(find.text('720p'));
+    await tester.pumpAndSettle();
+
+    expect(selectedQuality, '720p');
+  });
+
+  test('expired announcements are removed while future and undated remain', () {
+    final now = DateTime.utc(2026, 12, 1, 10);
+    final expired = {'id': 1, 'expiresAt': '2026-12-01T10:00:00.000Z'};
+    final active = {'id': 2, 'expiresAt': '2026-12-01T10:00:01.000Z'};
+    final undated = {'id': 3};
+
+    expect(filterUnexpiredAnnouncements([expired, active, undated], now: now), [
+      active,
+      undated,
+    ]);
+  });
+
+  test('YouTube Sunday feed keeps the four most recent Sundays', () {
+    String entry(String id, String title, String published) =>
+        '<entry><yt:videoId>$id</yt:videoId><title>$title</title>'
+        '<published>$published</published></entry>';
+
+    final feed = [
+      entry(
+        'old00000001',
+        'Culte du dimanche 25/01/2026',
+        '2026-01-25T10:00:00Z',
+      ),
+      entry(
+        'new00000001',
+        'Culte du dimanche 22/02/2026',
+        '2026-02-22T10:00:00Z',
+      ),
+      entry(
+        'mid00000001',
+        'Culte du dimanche 15/02/2026',
+        '2026-02-15T10:00:00Z',
+      ),
+      entry(
+        'mid00000002',
+        'Culte du dimanche 08/02/2026',
+        '2026-02-08T10:00:00Z',
+      ),
+      entry(
+        'mid00000003',
+        'Culte du dimanche 01/02/2026',
+        '2026-02-01T10:00:00Z',
+      ),
+      entry(
+        'other000001',
+        'Culte du mercredi 25/02/2026',
+        '2026-02-25T10:00:00Z',
+      ),
+    ].join();
+
+    expect(
+      parseYouTubeSundayFeed('<feed>$feed</feed>')
+          .map((video) => video['id'])
+          .toList(),
+      ['new00000001', 'mid00000001', 'mid00000002', 'mid00000003'],
+    );
+  });
+
+  test('Undated fallback videos are not presented as recent Sundays', () {
+    final videos = selectRecentSundayVideos([
+      {'id': 'fallback0001', 'sundayOfMonth': 1},
+      {'id': 'dated000001', 'sundayOfMonth': 4, 'date': '2026-02-22'},
+    ]);
+
+    expect(videos.map((video) => video['id']), ['dated000001']);
   });
 
   testWidgets('Live comment feed displays recent private-live comments', (
@@ -214,6 +460,14 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('locations-share-sms')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('locations-share-native')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('locations-open-directions')),
+      findsOneWidget,
+    );
   });
 
   setUp(() {
@@ -255,6 +509,124 @@ void main() {
       (dayCard.decoration! as BoxDecoration).color,
       theme.colorScheme.surface,
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('member login text and surface adapt to both appearances', (
+    WidgetTester tester,
+  ) async {
+    for (final brightness in [Brightness.light, Brightness.dark]) {
+      final theme = _contrastTestTheme(brightness);
+      final colors = theme.colorScheme;
+      await tester.pumpWidget(
+        MaterialApp(theme: theme, home: const MemberLoginScreen()),
+      );
+      await tester.pumpAndSettle();
+
+      final surface = tester.widget<Container>(
+        find.byKey(const ValueKey('member-login-form-surface')),
+      );
+      final heading = tester.widget<Text>(find.text('Se connecter'));
+      final description = tester.widget<Text>(
+        find.text(
+          'Utilisez votre numéro ou e-mail. Pour un premier accès, saisissez uniquement le nom de compte remis par l’administration.',
+        ),
+      );
+
+      expect((surface.decoration! as BoxDecoration).color, colors.surface);
+      expect(heading.style?.color, colors.onSurface);
+      expect(description.style?.color, colors.onSurfaceVariant);
+      _expectContrast(heading.style!.color!, colors.surface);
+      _expectContrast(description.style!.color!, colors.surface);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('member login carousel alternates its welcome messages', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: _contrastTestTheme(Brightness.light),
+        home: const MemberLoginScreen(),
+      ),
+    );
+    await tester.pump();
+
+    expect(
+      find.text(
+        'Connectez-vous pour accéder à toute la plateforme mobile de l’Église Glorieuse du Christ.',
+      ),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pump(const Duration(milliseconds: 700));
+
+    expect(
+      find.text(
+        'Cette année, le Seigneur nous emmène à croître jusqu’à manifester Christ dans sa plénitude.',
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('events page text adapts to both appearances', (
+    WidgetTester tester,
+  ) async {
+    for (final brightness in [Brightness.light, Brightness.dark]) {
+      final theme = _contrastTestTheme(brightness);
+      final colors = theme.colorScheme;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: AnnouncementsScreen(loadEvents: () async => []),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final heading = tester.widget<Text>(
+        find.text('Découvrez nos événements'),
+      );
+      final description = tester.widget<Text>(
+        find.text('Retrouvez les rendez-vous et les temps forts de l’Église.'),
+      );
+      final emptyState = tester.widget<Text>(
+        find.text('Aucun événement ne correspond à votre recherche.'),
+      );
+
+      expect(heading.style?.color, colors.onSurface);
+      expect(description.style?.color, colors.onSurfaceVariant);
+      expect(emptyState.style?.color, colors.onSurfaceVariant);
+      _expectContrast(heading.style!.color!, theme.scaffoldBackgroundColor);
+      _expectContrast(description.style!.color!, theme.scaffoldBackgroundColor);
+      _expectContrast(emptyState.style!.color!, theme.scaffoldBackgroundColor);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('events refresh while the screen remains open', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    var loadCount = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AnnouncementsScreen(
+          loadEvents: () async {
+            loadCount++;
+            return [];
+          },
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(loadCount, 1);
+
+    await tester.pump(const Duration(minutes: 5));
+    await tester.pump();
+
+    expect(loadCount, greaterThanOrEqualTo(2));
     expect(tester.takeException(), isNull);
   });
 
@@ -581,6 +953,57 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'Home carousel shows a random Bible verse and refreshes it every two minutes',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(393, 852);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      SharedPreferences.setMockInitialValues({
+        'egc_cached_announcements': '[]',
+        'egc_home_live_status': '{"actif":false}',
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(home: HomeScreen(networkStatusCheck: () async => true)),
+      );
+      await _showHomeCarouselVerse(tester);
+      await _waitForHomeCarouselVerse(tester);
+
+      final initialSlide = _homeCarouselVerseSlideFinder();
+      expect(initialSlide, findsOneWidget);
+      final displayedTexts = tester
+          .widgetList<Text>(
+            find.descendant(of: initialSlide, matching: find.byType(Text)),
+          )
+          .map((text) => text.data)
+          .toList();
+      expect(displayedTexts, hasLength(3));
+      expect(displayedTexts[0], matches(RegExp(r'^.+ \d+:\d+$')));
+      expect(displayedTexts[1], isNotEmpty);
+      expect(
+        displayedTexts[2],
+        anyOf(
+          'Louis Segond 1910',
+          'Segond 21',
+          'Français courant 1997',
+          'Bible du Semeur 2000',
+        ),
+      );
+      final initialSlideKey = _homeCarouselVerseSlideKey(tester);
+
+      await tester.pump(const Duration(minutes: 2, seconds: 5));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(seconds: 3)),
+      );
+      await tester.pump();
+      await _waitForHomeCarouselVerseRefresh(tester, initialSlideKey);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets('Home hides the countdown as soon as the live is active', (
     WidgetTester tester,
   ) async {
@@ -820,15 +1243,27 @@ void main() {
     expect(find.text('La Sainte Bible'), findsOneWidget);
     expect(find.text('Lire la Bible'), findsOneWidget);
     expect(find.text('Plan de lecture de l’Église'), findsNothing);
+    expect(find.byKey(const ValueKey('shell-tab-0')), findsNothing);
 
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const ValueKey('shell-tab-0')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('shell-tab-1')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const ValueKey('egc-appbar-back-button')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const ValueKey('shell-tab-0')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('shell-tab-2')));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Prévenir l’équipe de ma visite'), findsOneWidget);
+    expect(find.byKey(const ValueKey('shell-tab-0')), findsNothing);
     await tester.tap(find.text('Prévenir l’équipe de ma visite'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Planifier ma visite'), findsOneWidget);
-    expect(find.byKey(const ValueKey('shell-tab-0')), findsNothing);
     await tester.pageBack();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const ValueKey('shell-tab-0')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('visitor-journey-back-button')));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byKey(const ValueKey('shell-tab-0')), findsOneWidget);
 
@@ -842,6 +1277,32 @@ void main() {
     expect(find.text('ESPACE MEMBRE'), findsOneWidget);
     expect(find.text('Créer mon compte'), findsNothing);
     expect(find.text('Inscription'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Connected visitors can schedule another person’s visit', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: VisitorJourneyScreen(isMemberConnected: true)),
+    );
+    expect(
+      find.text('Planifier la visite de quelqu’un d’autre'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('visitor-plan-visit')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(VisitScreen), findsOneWidget);
+    expect(find.text('Planifier la visite de quelqu’un d’autre'), findsWidgets);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is InputDecorator &&
+            widget.decoration.labelText == 'Prénom de la personne',
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -874,6 +1335,7 @@ void main() {
 
     expect(find.text('Je donne à EGC'), findsOneWidget);
     expect(find.text('Prévenir l’équipe de ma visite'), findsNothing);
+    expect(find.byKey(const ValueKey('shell-tab-0')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -904,21 +1366,48 @@ void main() {
     expect(find.text('Connecté'), findsOneWidget);
     expect(find.byKey(const ValueKey('profile-login-submit')), findsNothing);
     expect(find.byKey(const ValueKey('profile-logout')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('egc-appbar-back-button')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('shell-tab-0')), findsNothing);
     expect(find.text('Conditions générales d’utilisation'), findsOneWidget);
     final logoutButton = find.byKey(const ValueKey('profile-logout'));
     await tester.drag(find.byType(ListView).last, const Offset(0, -400));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(logoutButton);
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 50)),
     );
     await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      find.text('Voulez-vous vraiment vous déconnecter de l’application ?'),
+      findsOneWidget,
+    );
+    var prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('egc_member_session'), 'approved-member-token');
+    await tester.tap(find.byKey(const ValueKey('profile-logout-cancel')));
+    await tester.pump(const Duration(milliseconds: 300));
+    prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('egc_member_session'), 'approved-member-token');
 
-    final prefs = await SharedPreferences.getInstance();
+    await tester.tap(logoutButton);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const ValueKey('profile-logout-confirm')));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+
+    prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('egc_member_session'), isNull);
     expect(find.byKey(const ValueKey('shell-tab-logout')), findsNothing);
-    expect(find.text('Visiteurs'), findsOneWidget);
     expect(find.text('La Sainte Bible'), findsOneWidget);
+    expect(find.byKey(const ValueKey('shell-tab-0')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('egc-appbar-back-button')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Visiteurs'), findsOneWidget);
+    expect(find.byKey(const ValueKey('shell-tab-0')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -1238,7 +1727,17 @@ void main() {
   testWidgets('Profile shows logout instead of login when connected', (
     WidgetTester tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'egc_member_profile': jsonEncode({
+        'firstName': 'Aline',
+        'lastName': 'Moké',
+        'phone': '+242061234567',
+        'email': 'aline@example.org',
+        'address': 'Rue de la Paix',
+        'city': 'Brazzaville',
+        'district': 'Poto-Poto',
+      }),
+    });
     await tester.pumpWidget(
       const MaterialApp(home: ProfileScreen(isMemberConnected: true)),
     );
@@ -1253,8 +1752,129 @@ void main() {
       find.byKey(const ValueKey('profile-change-member-photo')),
       findsOneWidget,
     );
+    expect(find.text('Mes informations'), findsOneWidget);
+    expect(find.text('Aline'), findsNothing);
+    expect(find.text('Rue de la Paix'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('profile-edit-information')),
+      findsNothing,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('profile-toggle-information')));
+    await tester.pump();
+
+    expect(find.text('Aline'), findsOneWidget);
+    expect(find.text('Rue de la Paix'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('profile-edit-information')),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('profile-login-submit')), findsNothing);
     expect(find.text('Mon courrier'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Profile explains when a requested church role is rejected', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'egc_member_profile': jsonEncode({
+        'churchRole': 'Communication',
+        'churchRoleStatus': 'rejected',
+      }),
+    });
+    await tester.pumpWidget(
+      const MaterialApp(home: ProfileScreen(isMemberConnected: true)),
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
+
+    expect(
+      find.text(
+        'Votre demande de fonction a été rejetée. Veuillez vous rapprocher de la direction.',
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Profile restores its photo and church role offline', (
+    WidgetTester tester,
+  ) async {
+    final cacheDirectory = await tester.runAsync(
+      () => Directory.systemTemp.createTemp('egc-profile-cache-'),
+    );
+    if (cacheDirectory == null) {
+      throw StateError('Impossible de créer le répertoire de cache du test.');
+    }
+    addTearDown(() async {
+      await tester.runAsync(() async {
+        if (await cacheDirectory.exists()) {
+          await cacheDirectory.delete(recursive: true);
+        }
+      });
+    });
+
+    const pathProviderChannel = MethodChannel(
+      'plugins.flutter.io/path_provider',
+    );
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(pathProviderChannel, (call) async {
+      if (call.method == 'getApplicationSupportDirectory') {
+        return cacheDirectory.path;
+      }
+      throw MissingPluginException('Unexpected method: ${call.method}');
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(pathProviderChannel, null),
+    );
+
+    final photoBytes = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC',
+    );
+    await tester.runAsync(
+      () => File(
+        '${cacheDirectory.path}${Platform.pathSeparator}'
+        'egc_member_profile_photo_42.bin',
+      ).writeAsBytes(photoBytes),
+    );
+    SharedPreferences.setMockInitialValues({
+      'egc_member_id': 42,
+      'egc_member_session': '',
+      'egc_member_profile': jsonEncode({
+        'id': 42,
+        'email': 'membre@example.org',
+        'churchRole': 'Communication',
+        'churchRoleStatus': 'approved',
+      }),
+    });
+
+    await tester.pumpWidget(
+      const MaterialApp(home: ProfileScreen(isMemberConnected: true)),
+    );
+    for (var attempt = 0; attempt < 20; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump();
+      if (find.text('Modifier ma photo').evaluate().isNotEmpty) break;
+    }
+
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is Image && widget.image is MemoryImage,
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('profile-church-role-name')))
+          .data,
+      'Communication',
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -1490,6 +2110,23 @@ void main() {
       prefs.getStringList('egc_reading_plan_completed'),
       containsAll(['1', '2']),
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Reading-plan progress keeps one decimal place', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    SharedPreferences.setMockInitialValues({
+      'egc_reading_plan_completed': ['1', '2', '3', '4', '5'],
+    });
+    await _pumpReadingPlanScreen(tester);
+
+    expect(find.text('1,5 %'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -1777,6 +2414,117 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Connected members choose self or another person before signup', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'egc_member_session': 'approved-member-token',
+      'egc_member_profile': jsonEncode({
+        'firstName': 'Aline',
+        'lastName': 'Mavoungou',
+        'phone': '+242061234567',
+        'email': 'aline@example.org',
+        'address': 'Rue de la Paix',
+        'city': 'Brazzaville',
+        'district': 'Dix Maisons',
+      }),
+    });
+    await tester.pumpWidget(const MaterialApp(home: RegistrationScreen()));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
+
+    expect(
+      find.byKey(const ValueKey('registration-register-myself')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('registration-register-someone-else')),
+      findsOneWidget,
+    );
+    expect(find.byType(TextFormField), findsNothing);
+
+    await tester.tap(
+      find.byKey(const ValueKey('registration-register-someone-else')),
+    );
+    await tester.pump();
+
+    expect(find.byType(TextFormField), findsWidgets);
+    expect(
+      tester
+          .widgetList<TextFormField>(find.byType(TextFormField))
+          .every((field) => field.controller?.text.isEmpty ?? true),
+      isTrue,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Connected formation signup offers a choice before its form', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'egc_member_session': 'approved-member-token',
+      'egc_member_profile': jsonEncode({
+        'firstName': 'Aline',
+        'lastName': 'Mavoungou',
+        'phone': '+242061234567',
+        'email': 'aline@example.org',
+        'address': 'Rue de la Paix',
+        'city': 'Brazzaville',
+        'district': 'Dix Maisons',
+      }),
+    });
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: FormationsScreen(initialFormation: 'Miséricorde'),
+      ),
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(
+      find.byKey(const ValueKey('formation-register-myself')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('formation-register-someone-else')),
+      findsOneWidget,
+    );
+    expect(find.byType(TextFormField), findsNothing);
+
+    await tester.tap(
+      find.byKey(const ValueKey('formation-register-someone-else')),
+    );
+    await tester.pump();
+    expect(find.byType(TextFormField), findsWidgets);
+    expect(
+      tester
+          .widgetList<TextFormField>(find.byType(TextFormField))
+          .every((field) => field.controller?.text.isEmpty ?? true),
+      isTrue,
+    );
+    final submitButton = find.byType(FilledButton, skipOffstage: false).last;
+    await tester.scrollUntilVisible(
+      submitButton,
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(submitButton);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(
+      find.text('Veuillez compléter les champs obligatoires.'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Member login follows the blue sign-in design', (
     WidgetTester tester,
   ) async {
@@ -1789,7 +2537,9 @@ void main() {
     await tester.pump();
 
     expect(
-      find.text('Rejoignez la communauté de l’Église Glorieuse du Christ'),
+      find.text(
+        'Connectez-vous pour accéder à toute la plateforme mobile de l’Église Glorieuse du Christ.',
+      ),
       findsOneWidget,
     );
     expect(find.text('ESPACE MEMBRE'), findsOneWidget);
@@ -1859,6 +2609,24 @@ void main() {
     await tester.tap(confirmPasswordVisibility);
     await tester.pump();
     expect(tester.widget<TextField>(confirmPasswordField).obscureText, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Member login header fits a compact phone', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 700);
+    tester.view.devicePixelRatio = 1;
+    tester.view.viewPadding = const FakeViewPadding(top: 24);
+    tester.view.padding = const FakeViewPadding(top: 24);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewPadding);
+    addTearDown(tester.view.resetPadding);
+
+    await tester.pumpWidget(const MaterialApp(home: MemberLoginScreen()));
+    await tester.pump();
+
     expect(tester.takeException(), isNull);
   });
 
@@ -1934,6 +2702,47 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Bible reader dark mode keeps light text on dark surfaces', (
+    WidgetTester tester,
+  ) async {
+    final theme = _contrastTestTheme(Brightness.dark);
+    final colors = theme.colorScheme;
+    await _pumpBibleReader(tester, theme: theme);
+
+    final background = tester.widget<DecoratedBox>(
+      find.byKey(const ValueKey('bible-reader-background')),
+    );
+    expect(
+      (background.decoration as BoxDecoration).color,
+      theme.scaffoldBackgroundColor,
+    );
+    final tabs = tester.widget<Container>(
+      find.byKey(const ValueKey('bible-reader-tabs-container')),
+    );
+    expect((tabs.decoration! as BoxDecoration).color, colors.surface);
+
+    await tester.drag(find.byType(ListView).first, const Offset(0, -400));
+    await _pumpTransition(tester);
+    await tester.tap(find.byKey(const ValueKey('bible-testament-0')));
+    await _pumpTransition(tester);
+    await tester.tap(find.byKey(const ValueKey('bible-book-0')));
+    await _pumpTransition(tester);
+    await tester.tap(find.byKey(const ValueKey('bible-chapter-1')));
+    await _pumpTransition(tester);
+
+    final verseCard = find.byKey(const ValueKey('bible-verse-0'));
+    final verseMaterial = find
+        .ancestor(of: verseCard, matching: find.byType(Material))
+        .first;
+    expect(tester.widget<Material>(verseMaterial).color, colors.surface);
+    final verseText = find.descendant(
+      of: verseCard,
+      matching: find.byType(Text),
+    );
+    expect(tester.widget<Text>(verseText.at(1)).style?.color, colors.onSurface);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Bible reader selects translations and supports navigation', (
     WidgetTester tester,
   ) async {
@@ -1943,7 +2752,60 @@ void main() {
       find.text('Impossible de charger la Bible hors ligne.'),
       findsNothing,
     );
-    expect(find.text('La Sainte Bible'), findsOneWidget);
+    expect(find.byKey(const ValueKey('bible-intro-carousel')), findsOneWidget);
+    final carouselRect = tester.getRect(
+      find.byKey(const ValueKey('bible-intro-carousel')),
+    );
+    final appBarRect = tester.getRect(find.byType(AppBar).first);
+    final appBar = tester.widget<AppBar>(find.byType(AppBar).first);
+    expect(
+      carouselRect.width,
+      tester.view.physicalSize.width / tester.view.devicePixelRatio,
+    );
+    expect(carouselRect.top, closeTo(0, 1));
+    expect(carouselRect.height - appBarRect.height, greaterThanOrEqualTo(300));
+    expect(appBar.backgroundColor, Colors.transparent);
+    expect(
+      tester.getTopLeft(find.byIcon(Icons.menu_book_outlined).first).dy,
+      closeTo(appBarRect.bottom + 18, 1),
+    );
+    expect(
+      find.text(
+        'L’application EGC met à votre disposition 4 versions de la Bible.',
+      ),
+      findsOneWidget,
+    );
+    for (final translationId in ['LSG1910', 'S21', 'FRC97', 'SEMEUR2000']) {
+      expect(
+        find.byKey(ValueKey('bible-intro-translation-$translationId')),
+        findsOneWidget,
+      );
+    }
+
+    await tester.tap(
+      find.byKey(const ValueKey('bible-intro-slide-indicator-1')),
+    );
+    await _pumpTransition(tester);
+    expect(
+      find.text(
+        '« Ta parole est une lampe à mes pieds, et une lumière sur mon sentier. »',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('bible-intro-slide-indicator-2')),
+    );
+    await _pumpTransition(tester);
+    expect(find.text('0 sur 1189 chapitres terminés'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(
+      find.byKey(const ValueKey('bible-intro-translation-LSG1910')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
 
     await tester.tap(find.byKey(const ValueKey('bible-translation-selector')));
     await tester.pumpAndSettle();
@@ -1997,6 +2859,10 @@ void main() {
     );
     await tester.pump();
     expect(prefs.getString('egc_bible_translation'), 'LSG1910');
+    await tester.tap(
+      find.byKey(const ValueKey('bible-intro-slide-indicator-2')),
+    );
+    await _pumpTransition(tester);
     expect(find.text('0 sur 1189 chapitres terminés'), findsOneWidget);
 
     await tester.drag(find.byType(ListView).first, const Offset(0, -500));
@@ -2068,7 +2934,10 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(const MaterialApp(home: GiveScreen()));
+    expect(find.byKey(const ValueKey('donation-back-button')), findsOneWidget);
     await tester.pump(const Duration(seconds: 6));
+    expect(find.byKey(const ValueKey('donation-back-button')), findsOneWidget);
+    expect(find.byTooltip('Retour'), findsOneWidget);
 
     final paymentCards = {
       'donation-method-mtn': 'assets/images/mtn-payment-card.png',
@@ -2127,7 +2996,14 @@ void main() {
         find.descendant(of: find.byType(Dialog), matching: find.text('DÉMO')),
         findsNWidgets(2),
       );
-      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(Dialog).first,
+              matching: find.byIcon(Icons.arrow_back),
+            )
+            .first,
+      );
       await _pumpTransition(tester);
     }
     expect(tester.takeException(), isNull);
@@ -2170,6 +3046,92 @@ void main() {
     await tester.pump();
     expect(find.text('Culte du dimanche'), findsNothing);
     expect(find.text('Séminaire jeunesse'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Personalized plan filters themes and saves reading progress', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await _pumpPersonalizedReadingPlan(tester);
+
+    expect(find.text('Quelle parole vous accompagnera ?'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('personalized-category-relations')),
+    );
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('personalized-theme-amour')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('personalized-theme-paix')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('personalized-category-all')));
+    await tester.pump();
+    await tester.enterText(
+      find.byKey(const ValueKey('personalized-reading-search')),
+      'paix',
+    );
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('personalized-theme-paix')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('personalized-theme-amour')),
+      findsNothing,
+    );
+
+    final paixCard = find.byKey(const ValueKey('personalized-theme-paix'));
+    final pageScrollable = find
+        .byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        )
+        .first;
+    await tester.scrollUntilVisible(paixCard, 200, scrollable: pageScrollable);
+    await tester.pumpAndSettle();
+    await tester.tap(paixCard);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey('personalized-featured-theme-title')),
+          )
+          .data,
+      'Paix',
+    );
+    expect(find.text('Jean 14:27'), findsOneWidget);
+
+    final firstVerse = find.byKey(const ValueKey('personalized-verse-paix-0'));
+    await tester.scrollUntilVisible(
+      firstVerse,
+      200,
+      scrollable: pageScrollable,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(firstVerse);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pump();
+    expect(tester.widget<CheckboxListTile>(firstVerse).value, isTrue);
+    await tester.drag(pageScrollable, const Offset(0, 1000));
+    await tester.pumpAndSettle();
+    expect(find.text('1 / 3 passages lus'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('egc_personalized_reading_theme'), 'paix');
+    expect(
+      prefs.getStringList('egc_personalized_reading_progress'),
+      contains('paix:Jean|14|27'),
+    );
     expect(tester.takeException(), isNull);
   });
 }

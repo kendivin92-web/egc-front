@@ -1250,3 +1250,408 @@
 .testimony-page.is-native .testimony-alert {
   color: #ffd0dc;
 }
+
+.testimony-page.is-editorial {
+  --testimony-ink: #1a1a1a;
+  --testimony-muted: #555;
+  --testimony-paper: #fff;
+  --testimony-soft: #f7f7f7;
+  --testimony-black: #0d0d0d;
+  --testimony-charcoal: #141414;
+  --testimony-gold: #c9a24d;
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: 0 0 clamp(44px, 7vw, 88px);
+  color: var(--testimony-ink);
+  background: var(--testimony-soft);
+  font-family: Inter, Arial, sans-serif;
+}
+
+.testimony-page.is-editorial :is(h1, h2, h3) {
+  font-family: "Plus Jakarta Sans", Inter, Arial, sans-serif;
+}
+
+.testimony-page.is-editorial .testimony-layout {
+  width: 100%;
+  max-width: none;
+}
+
+.testimony-page.is-editorial .testimony-hero-editorial {
+  max-width: none;
+  margin: 0 0 clamp(30px, 5vw, 52px);
+  padding: clamp(38px, 6vw, 76px) clamp(22px, 6vw, 80px);
+  border-bottom: 1px solid rgb(201 162 77 / 40%);
+  background:
+    radial-gradient(ellipse at 82% 16%, rgb(201 162 77 / 11%), transparent 32rem),
+    linear-gradient(115deg, #0d0d0d 0%, #141414 62%, #0d0d0d 100%);
+  color: #fff;
+  text-align: left;
+}
+
+.testimony-web-hero-inner {
+  display: grid;
+  width: min(100%, 1180px);
+  grid-template-columns: minmax(0, 1.4fr) minmax(250px, 0.6fr);
+  align-items: center;
+  gap: clamp(28px, 6vw, 82px);
+  margin: 0 auto;
+}
+
+.testimony-web-hero-copy {
+  max-width: 760px;
+}
+
+.testimony-page.is-editorial .testimony-eyebrow {
+  color: var(--testimony-gold);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  line-height: 1.6;
+  text-transform: uppercase;
+}
+
+.testimony-page.is-editorial .testimony-hero-editorial .testimony-web-hero-copy h1 {
+  max-width: 760px;
+  margin: 15px 0 16px;
+  color: #fff;
+  font-size: clamp(2.25rem, 4.5vw, 4rem);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1.08;
+}
+
+.testimony-page.is-editorial .testimony-hero-editorial .testimony-web-hero-copy p {
+  max-width: 570px;
+  margin: 0;
+  color: #d4d4d4;
+  font-size: clamp(16px, 1.5vw, 18px);
+  line-height: 1.7;
+}
+
+.testimony-web-primary-link {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 26px;
+  padding: 0 17px;
+  border: 1px solid var(--testimony-gold);
+  background: var(--testimony-gold);
+  color: var(--testimony-black);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-decoration: none;
+  text-transform: uppercase;
+  transition: color 300ms ease, background-color 300ms ease, transform 300ms ease;
+}
+
+.testimony-web-primary-link:hover {
+  transform: translateY(-2px);
+  background: transparent;
+  color: #fff;
+}
+
+.testimony-web-primary-link svg {
+  transition: transform 300ms ease;
+}
+
+.testimony-web-primary-link:hover svg {
+  transform: translateX(5px);
+}
+
+.testimony-privacy-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: clamp(18px, 2.4vw, 28px);
+  border: 1px solid rgb(255 255 255 / 18%);
+  background: rgb(20 20 20 / 78%);
+}
+
+.testimony-privacy-note > svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--testimony-gold);
+}
+
+.testimony-privacy-note strong {
+  display: block;
+  color: #fff;
+  font-family: "Plus Jakarta Sans", Inter, Arial, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.testimony-privacy-note p {
+  margin: 7px 0 0;
+  color: #d4d4d4;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.testimony-page.is-editorial .testimony-form-card {
+  width: min(100% - 36px, 860px);
+  max-width: none;
+  margin: 0 auto;
+  padding: clamp(22px, 4vw, 42px);
+  border: 1px solid #e5e5e5;
+  border-radius: 2px;
+  background: var(--testimony-paper);
+  box-shadow: 0 14px 36px rgb(13 13 13 / 5%);
+}
+
+.testimony-page.is-editorial .testimony-form-heading {
+  gap: 16px;
+  margin-bottom: 28px;
+}
+
+.testimony-page.is-editorial .testimony-form-icon {
+  width: 46px;
+  height: 46px;
+  border: 1px solid rgb(201 162 77 / 55%);
+  border-radius: 2px;
+  color: var(--testimony-gold);
+  background: var(--testimony-black);
+}
+
+.testimony-page.is-editorial .testimony-section-kicker {
+  color: #775f2c;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+}
+
+.testimony-page.is-editorial .testimony-form-heading h2 {
+  margin: 5px 0 0;
+  color: var(--testimony-ink);
+  font-size: clamp(1.5rem, 2.4vw, 2rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+}
+
+.testimony-page.is-editorial .testimony-form-heading p {
+  margin-top: 8px;
+  color: var(--testimony-muted);
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.testimony-page.is-editorial .testimony-field {
+  color: var(--testimony-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.testimony-page.is-editorial .testimony-field small {
+  color: var(--testimony-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.testimony-page.is-editorial .testimony-field input,
+.testimony-page.is-editorial .testimony-field textarea {
+  min-height: 48px;
+  border: 1px solid #d5d5d5;
+  border-radius: 2px;
+  color: var(--testimony-ink);
+  background: #fff;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 15px;
+  font-weight: 400;
+  transition: border-color 300ms ease, box-shadow 300ms ease, background-color 300ms ease;
+}
+
+.testimony-page.is-editorial .testimony-field textarea {
+  min-height: 156px;
+}
+
+.testimony-page.is-editorial .testimony-field input:focus,
+.testimony-page.is-editorial .testimony-field textarea:focus {
+  border-color: #9a7734;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgb(201 162 77 / 20%);
+}
+
+.testimony-page.is-editorial .testimony-field input::placeholder,
+.testimony-page.is-editorial .testimony-field textarea::placeholder {
+  color: #686868;
+  opacity: 1;
+}
+
+.testimony-page.is-editorial .testimony-anonymous-option {
+  border-color: #e5e5e5;
+  border-radius: 2px;
+  color: var(--testimony-ink);
+  background: var(--testimony-soft);
+}
+
+.testimony-page.is-editorial .testimony-anonymous-option strong {
+  color: var(--testimony-ink);
+  font-size: 14px;
+}
+
+.testimony-page.is-editorial .testimony-anonymous-option small {
+  color: var(--testimony-muted);
+  font-size: 13px;
+}
+
+.testimony-page.is-editorial .testimony-checkbox-mark {
+  border-color: #777;
+  border-radius: 2px;
+}
+
+.testimony-page.is-editorial .testimony-anonymous-option input:checked + .testimony-checkbox-mark {
+  border-color: var(--testimony-black);
+  background: var(--testimony-black);
+}
+
+.testimony-page.is-editorial .testimony-anonymous-option input:focus-visible + .testimony-checkbox-mark,
+.testimony-page.is-editorial .testimony-consent-option input:focus-visible {
+  outline: 2px solid #9a7734;
+  outline-offset: 3px;
+}
+
+.testimony-page.is-editorial .testimony-consent-option {
+  align-items: flex-start;
+  color: var(--testimony-muted);
+  font-size: 14px;
+}
+
+.testimony-page.is-editorial .testimony-consent-option input {
+  width: 19px;
+  height: 19px;
+  accent-color: var(--testimony-black);
+}
+
+.testimony-page.is-editorial .testimony-submit-button {
+  min-height: 50px;
+  margin-top: 24px;
+  padding: 0 20px;
+  border: 1px solid var(--testimony-black);
+  border-radius: 2px;
+  color: #fff;
+  background: var(--testimony-black);
+  box-shadow: none;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  transition: color 300ms ease, background-color 300ms ease, border-color 300ms ease,
+    transform 300ms ease;
+}
+
+.testimony-page.is-editorial .testimony-submit-button:not(:disabled):hover {
+  transform: translateY(-2px);
+  border-color: var(--testimony-gold);
+  color: var(--testimony-black);
+  background: var(--testimony-gold);
+}
+
+.testimony-page.is-editorial .testimony-submit-status {
+  color: #3f5b34;
+  font-size: 14px;
+}
+
+.testimony-page.is-editorial .testimony-alert {
+  color: #8c243a;
+  font-size: 14px;
+}
+
+.testimony-page.is-editorial .testimony-audio-download {
+  width: min(100% - 36px, 860px);
+  margin: 18px auto 0;
+  border-color: rgb(201 162 77 / 45%);
+  border-radius: 2px;
+  background: var(--testimony-charcoal);
+}
+
+.testimony-page.is-editorial .testimony-audio-download-kicker {
+  color: var(--testimony-gold);
+  font-weight: 700;
+  letter-spacing: 0.2em;
+}
+
+.testimony-page.is-editorial .testimony-audio-download h2 {
+  color: #fff;
+  font-weight: 700;
+}
+
+.testimony-page.is-editorial .testimony-audio-download p {
+  color: #d4d4d4;
+}
+
+.testimony-page.is-editorial .testimony-audio-download a {
+  border: 1px solid var(--testimony-gold);
+  border-radius: 2px;
+  color: var(--testimony-black);
+  background: var(--testimony-gold);
+  font-weight: 700;
+  transition: color 300ms ease, background-color 300ms ease, transform 300ms ease;
+}
+
+.testimony-page.is-editorial .testimony-audio-download a:hover {
+  transform: translateY(-2px);
+  color: #fff;
+  background: transparent;
+}
+
+.testimony-page.is-editorial [data-testimony-reveal] {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 700ms cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay, 0ms),
+    transform 700ms cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay, 0ms);
+}
+
+.testimony-page.is-editorial [data-testimony-reveal].is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (max-width: 760px) {
+  .testimony-page.is-editorial .testimony-hero-editorial {
+    padding: 38px 22px;
+  }
+
+  .testimony-web-hero-inner {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .testimony-privacy-note {
+    max-width: 560px;
+  }
+}
+
+@media (max-width: 480px) {
+  .testimony-page.is-editorial .testimony-hero-editorial {
+    padding: 32px 18px;
+  }
+
+  .testimony-page.is-editorial .testimony-hero-editorial .testimony-web-hero-copy h1 {
+    font-size: clamp(2rem, 10vw, 2.75rem);
+  }
+
+  .testimony-page.is-editorial .testimony-form-card,
+  .testimony-page.is-editorial .testimony-audio-download {
+    width: calc(100% - 28px);
+  }
+
+  .testimony-page.is-editorial .testimony-form-card {
+    padding: 22px 18px;
+  }
+
+  .testimony-page.is-editorial .testimony-form-heading {
+    gap: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .testimony-page.is-editorial [data-testimony-reveal] {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}

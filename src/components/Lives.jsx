@@ -1,13 +1,32 @@
 import { useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
-import { ChevronLeft, ChevronRight, Maximize2, Minimize2, Play, Radio, X } from "lucide-react";
+import {
+  ArrowRight,
+  CalendarDays,
+  Clock3,
+  MapPin,
+  Maximize2,
+  Minimize2,
+  Play,
+  Radio,
+  Share2,
+} from "lucide-react";
+import { Link } from "react-router-dom";
 import { API_URL } from "../services/apiConfig.js";
 import { fetchLiveStatus, LIVE_CACHE_KEY, readCachedLiveStatus } from "../services/liveStatus.js";
 import egcLogo from "../assets/logoNew-transparent.png";
 import churchImage from "../assets/egc-worship.jpg";
+import NextLiveCountdown from "./NextLiveCountdown.jsx";
+import "./DirectReplaysEditorial.css";
 const VIDEOS_CACHE_KEY = "egc-live-videos";
 const DEFAULT_CHANNEL_URL = "https://youtube.com/@egliseglorieuseduchrist";
 const DEFAULT_LIVE_VIDEO_ID = import.meta.env.VITE_YOUTUBE_VIDEO_ID || "";
+const REPLAY_FILTERS = [
+  { id: "all", label: "Tous" },
+  { id: "messages", label: "Cultes & messages" },
+  { id: "specials", label: "Spéciaux & conférences" },
+  { id: "worship", label: "Louange" },
+];
 const FALLBACK_VIDEOS = [
   { id: "-L5muQwfe28", title: "Prédication du 1er dimanche du mois", sundayOfMonth: 1 },
   { id: "5e6qmOq2spA", title: "Prédication du 2e dimanche du mois", sundayOfMonth: 2 },
@@ -15,6 +34,13 @@ const FALLBACK_VIDEOS = [
   { id: "MHBnX57oivs", title: "Prédication du 4e dimanche du mois", sundayOfMonth: 4 },
 ];
 const SUNDAY_LABELS = ["1er dimanche du mois", "2e dimanche du mois", "3e dimanche du mois", "4e dimanche du mois"];
+
+function getReplayCategory(video) {
+  const metadata = `${video.category || ""} ${video.type || ""} ${video.title || ""}`.toLocaleLowerCase("fr");
+  if (video.sundayOfMonth || /culte|prédication|message/.test(metadata)) return "messages";
+  if (/louange|chant|adoration/.test(metadata)) return "worship";
+  return "specials";
+}
 
 function readCache(key, fallback) {
   try {
@@ -26,7 +52,7 @@ function readCache(key, fallback) {
   }
 }
 
-export const Lives = ({ dark }) => {
+export const Lives = ({ dark, announcements }) => {
   const isAndroidApp = Capacitor.getPlatform() === "android";
   const cachedLive = readCachedLiveStatus();
   const [live, setLive] = useState(
@@ -43,19 +69,15 @@ export const Lives = ({ dark }) => {
     : videos;
   const [selectedVideo, setSelectedVideo] = useState(null);
   const [selectedReplay, setSelectedReplay] = useState(false);
-  const [isPlayingInCover, setIsPlayingInCover] = useState(false);
   const [activeTab, setActiveTab] = useState("live");
   const [expandedVideo, setExpandedVideo] = useState(false);
+  const [activeFilter, setActiveFilter] = useState("all");
   const [videosLoading, setVideosLoading] = useState(() => videos.length === 0);
   const [videosError, setVideosError] = useState("");
   const [liveLoading, setLiveLoading] = useState(true);
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(
-    () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-  );
-  const [isDesktopWeb, setIsDesktopWeb] = useState(
-    () => window.matchMedia("(min-width: 768px)").matches,
-  );
-  const replayCarouselRefs = useRef({});
+  const [liveStatusError, setLiveStatusError] = useState("");
+  const [shareFeedback, setShareFeedback] = useState("");
+  const livePlayerRef = useRef(null);
   const liveVideoId = live?.videoId || (live?.url
     ? (() => {
       try {
@@ -73,6 +95,12 @@ export const Lives = ({ dark }) => {
     ? { id: liveVideoId, title: "Direct de l’église" }
     : selectedVideo || displayedVideos[0] || null;
   const showingLive = liveIsActive && !selectedReplay && (!isAndroidApp || activeTab !== "videos");
+  const webDisplayedVideo = showingLive
+    ? { id: liveVideoId, title: live?.title || "Direct de l’église" }
+    : selectedReplay ? selectedVideo : null;
+  const filteredVideos = displayedVideos.filter(
+    (video) => activeFilter === "all" || getReplayCategory(video) === activeFilter,
+  );
 
   const formatDate = (value) => {
     if (!value) return "";
@@ -83,71 +111,36 @@ export const Lives = ({ dark }) => {
   };
   const getSundayLabel = (video) =>
     SUNDAY_LABELS[(video.sundayOfMonth || 0) - 1] || "Culte du dimanche";
-  const webVideoSections = [
-    {
-      id: "events",
-      title: "Événements de l’église",
-      videos: videos.filter((video) => !video.sundayOfMonth),
-    },
-    {
-      id: "services",
-      title: "Cultes du dimanche",
-      videos: videos.filter((video) => video.sundayOfMonth),
-    },
-  ].filter((section) => section.videos.length > 0);
-
   const renderVideoCards = (videoList) => videoList.map((video) => {
-    const active = isAndroidApp
-      ? (selectedVideo || displayedVideos[0])?.id === video.id
-      : displayedVideo?.id === video.id;
-    const videoLabel = video.sundayOfMonth
-      ? getSundayLabel(video)
-      : isAndroidApp ? "Vidéo de l’église" : "Événement de l’église";
+    const active = (selectedVideo || displayedVideos[0])?.id === video.id;
+    const videoLabel = video.sundayOfMonth ? getSundayLabel(video) : "Vidéo de l’église";
     return (
       <button
         key={video.id}
         type="button"
-        className={isAndroidApp
-          ? `native-live-video-card${active ? " is-active" : ""}`
-          : `web-live-video-card${active ? " is-active" : ""}`}
+        className={`native-live-video-card${active ? " is-active" : ""}`}
         onClick={() => {
           setSelectedVideo(video);
-          if (isAndroidApp) {
-            setActiveTab("videos");
-          } else if (isDesktopWeb) {
-            setSelectedReplay(true);
-            setIsPlayingInCover(true);
-          }
+          setActiveTab("videos");
         }}
         aria-pressed={active}
-        style={isAndroidApp ? undefined : {
-          padding: 8,
-          border: `2px solid ${active ? "#c9a84c" : "transparent"}`,
-          borderRadius: 12,
-          background: "#171717",
-          color: "#f5f5f5",
-          textAlign: "left",
-          cursor: "pointer",
-        }}
       >
         <img
           src={`https://i.ytimg.com/vi/${video.id}/hqdefault.jpg`}
           alt=""
           loading="lazy"
-          className={isAndroidApp ? "native-live-video-thumbnail" : "web-live-video-thumbnail"}
+          className="native-live-video-thumbnail"
         />
-        <span className={isAndroidApp ? "native-live-video-copy" : undefined}>
-          <strong style={isAndroidApp ? undefined : { display: "block", marginTop: 7 }}>{videoLabel}</strong>
-          <span style={isAndroidApp ? undefined : { display: "block", marginTop: 5, fontSize: 13 }}>
-            {video.title}
-          </span>
+        <span className="native-live-video-copy">
+          <strong>{videoLabel}</strong>
+          <span>{video.title}</span>
         </span>
         {formatDate(video.date) && (
-          <span className={isAndroidApp ? "native-live-video-date" : undefined} style={isAndroidApp ? undefined : { display: "block", marginTop: 5, fontSize: 12, opacity: 0.75 }}>
+          <span className="native-live-video-date">
             {formatDate(video.date)}
           </span>
         )}
-        {isAndroidApp && <Play className="native-live-video-play" size={18} aria-hidden="true" />}
+        <Play className="native-live-video-play" size={18} aria-hidden="true" />
       </button>
     );
   });
@@ -159,9 +152,11 @@ export const Lives = ({ dark }) => {
       try {
         const data = await fetchLiveStatus(controller.signal);
         setLive(data);
+        setLiveStatusError("");
         localStorage.setItem(LIVE_CACHE_KEY, JSON.stringify(data));
       } catch (error) {
         if (!controller.signal.aborted) {
+          setLiveStatusError("Le statut du direct est momentanément indisponible.");
           console.error("Impossible de charger le statut du direct :", error);
         }
       } finally {
@@ -213,303 +208,354 @@ export const Lives = ({ dark }) => {
     };
   }, [isAndroidApp]);
 
-  useEffect(() => {
-    const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const updateMotionPreference = () => setPrefersReducedMotion(motionPreference.matches);
-    motionPreference.addEventListener("change", updateMotionPreference);
-    return () => motionPreference.removeEventListener("change", updateMotionPreference);
-  }, []);
+  const shareCurrentVideo = async () => {
+    const url = webDisplayedVideo
+      ? `https://www.youtube.com/watch?v=${webDisplayedVideo.id}`
+      : `${window.location.origin}${window.location.pathname}`;
+    const shareData = {
+      title: webDisplayedVideo?.title || "Direct EGC",
+      text: showingLive
+        ? "Suivez le direct de l’Église Glorieuse du Christ."
+        : "Retrouvez les vidéos de l’Église Glorieuse du Christ.",
+      url,
+    };
 
-  useEffect(() => {
-    const desktopViewport = window.matchMedia("(min-width: 768px)");
-    const updateDesktopViewport = () => setIsDesktopWeb(desktopViewport.matches);
-    desktopViewport.addEventListener("change", updateDesktopViewport);
-    return () => desktopViewport.removeEventListener("change", updateDesktopViewport);
-  }, []);
+    try {
+      if (navigator.share) {
+        try {
+          await navigator.share(shareData);
+          setShareFeedback("Le lien a été partagé.");
+          return;
+        } catch (error) {
+          if (error.name === "AbortError") return;
+        }
+      }
+      await navigator.clipboard.writeText(url);
+      setShareFeedback("Lien copié dans le presse-papiers.");
+    } catch (error) {
+      console.error("Impossible de partager le lien vidéo :", error);
+      setShareFeedback("Le partage n’est pas disponible sur cet appareil.");
+    }
+  };
+
+  const selectReplay = (video) => {
+    setSelectedVideo(video);
+    setSelectedReplay(true);
+    livePlayerRef.current?.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      block: "start",
+    });
+  };
+
+  const returnToDirect = () => {
+    setSelectedReplay(false);
+    setSelectedVideo(null);
+    livePlayerRef.current?.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      block: "start",
+    });
+  };
 
   return (
     <div
-      className={isAndroidApp ? `native-live-page${dark ? " is-dark" : ""}` : `web-live-page${dark ? " is-dark" : ""}`}
+      className={isAndroidApp
+        ? `native-live-page${dark ? " is-dark" : ""}`
+        : `web-live-page web-live-page-editorial${dark ? " is-dark" : ""}`}
     >
       {isAndroidApp ? (
-        <section className="native-live-hero">
-          <img className="native-live-hero-image" src={churchImage} alt="" />
-          <span className="native-live-hero-shade" aria-hidden="true" />
-          <img className="native-live-hero-logo" src={egcLogo} alt="Église Glorieuse du Christ" />
-          <div className="native-live-hero-copy">
-            <span className="native-live-eyebrow">ÉGLISE GLORIEUSE DU CHRIST</span>
-            <h1>Vivez les cultes en direct</h1>
-            <p>Retrouvez les célébrations et les prédications de l’Église.</p>
-            <span className={`native-live-status${liveIsActive ? " is-live" : ""}`} role="status">
-              <span aria-hidden="true" />
-              {liveLoading ? "Recherche du direct…" : liveIsActive ? "EN DIRECT" : "REDIFFUSIONS DISPONIBLES"}
-            </span>
-          </div>
-        </section>
-      ) : (
-        <section className={`web-live-cover${isPlayingInCover && isDesktopWeb ? " is-playing" : ""}`}>
-          <img
-            className="web-live-cover-image"
-            src={displayedVideo
-              ? `https://i.ytimg.com/vi/${displayedVideo.id}/hqdefault.jpg`
-              : churchImage}
-            alt=""
-          />
-          {isDesktopWeb && isPlayingInCover && displayedVideo ? (
-            <iframe
-              key={`cover-player-${displayedVideo.id}`}
-              className="web-live-cover-player"
-              src={`https://www.youtube.com/embed/${displayedVideo.id}?autoplay=1&controls=1&playsinline=1&rel=0&origin=${encodeURIComponent(window.location.origin)}`}
-              title={displayedVideo.title}
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              referrerPolicy="unsafe-url"
-              allowFullScreen
-            />
-          ) : isDesktopWeb && !prefersReducedMotion && displayedVideo ? (
-            <iframe
-              className="web-live-cover-video"
-              src={`https://www.youtube.com/embed/${displayedVideo.id}?autoplay=1&mute=1&controls=0&disablekb=1&loop=1&playlist=${displayedVideo.id}&playsinline=1&rel=0&modestbranding=1&origin=${encodeURIComponent(window.location.origin)}`}
-              title="Aperçu muet du direct YouTube"
-              allow="autoplay; encrypted-media"
-              tabIndex={-1}
-              aria-hidden="true"
-            />
-          ) : null}
-          {(!isPlayingInCover || !isDesktopWeb) && (
-            <>
-              <span className="web-live-cover-shade" aria-hidden="true" />
-              <img className="web-live-cover-logo" src={egcLogo} alt="Église Glorieuse du Christ" />
-            </>
-          )}
-          {(!isPlayingInCover || !isDesktopWeb) && <div className="web-live-cover-copy">
-            <span className="web-live-cover-eyebrow">
-              {!isDesktopWeb
-                ? "ÉGLISE GLORIEUSE DU CHRIST"
-                : liveLoading
-                  ? "ÉGLISE GLORIEUSE DU CHRIST"
-                  : showingLive
-                    ? "● EN DIRECT SUR YOUTUBE"
-                    : "DIRECT & REDIFFUSIONS"}
-            </span>
-            <h1>
-              {!isDesktopWeb || showingLive
-                ? "Vivez les cultes en direct"
-                : displayedVideo?.title || "Vivez les cultes en direct"}
-            </h1>
-            <p>Retrouvez les célébrations et les prédications de l’Église Glorieuse du Christ.</p>
-            {displayedVideo && isDesktopWeb ? (
-              <button
-                className="web-live-cover-action"
-                type="button"
-                onClick={() => setIsPlayingInCover(true)}
-              >
-                <Play size={17} aria-hidden="true" />
-                {showingLive ? "Regarder le direct" : "Regarder maintenant"}
-              </button>
-            ) : (
-              <a
-                className="web-live-cover-action"
-                href={displayedVideo ? "#live-featured-video" : live?.url || DEFAULT_CHANNEL_URL}
-              >
-                <Play size={17} aria-hidden="true" />
-                {!isDesktopWeb
-                  ? liveIsActive ? "Regarder le direct" : "Voir les prédications"
-                  : "Ouvrir la chaîne YouTube"}
-              </a>
-            )}
-          </div>}
-          {isPlayingInCover && isDesktopWeb && (
-            <button
-              className="web-live-cover-close"
-              type="button"
-              aria-label="Fermer la vidéo et revenir à la couverture"
-              onClick={() => setIsPlayingInCover(false)}
-            >
-              <X size={20} aria-hidden="true" />
-            </button>
-          )}
-        </section>
-      )}
-
-      {isAndroidApp && (
-        <nav className="native-live-tabs" aria-label="Contenu vidéo">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "live"}
-            className={activeTab === "live" ? "is-active" : ""}
-            onClick={() => setActiveTab("live")}
-          >
-            <Radio size={16} aria-hidden="true" />
-            Direct
-            {liveIsActive && <span className="native-live-tab-indicator" aria-label="En cours" />}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "videos"}
-            className={activeTab === "videos" ? "is-active" : ""}
-            onClick={() => setActiveTab("videos")}
-          >
-            <Play size={16} aria-hidden="true" />
-            Prédications
-          </button>
-        </nav>
-      )}
-
-      {(!isAndroidApp || activeTab === "live") && !displayedVideo && (
-        <a
-          href={live?.url || DEFAULT_CHANNEL_URL}
-          target="_blank"
-          rel="noreferrer"
-          style={{
-            color: dark ? "#e5c978" : "#173b70",
-            fontWeight: 700,
-            marginTop: 8,
-          }}
-        >
-          Ouvrir la chaîne YouTube
-        </a>
-      )}
-
-      {displayedVideo
-        && (isAndroidApp ? activeTab === "live" || activeTab === "videos" : !isDesktopWeb)
-        && (
-        <section
-          id={isAndroidApp ? undefined : "live-featured-video"}
-          className={isAndroidApp ? "native-live-featured" : "web-live-featured"}
-        >
-          {isAndroidApp && (
-            <div className="native-live-featured-heading">
-              <span className="native-live-featured-icon" aria-hidden="true">
-                {activeTab === "live" && liveIsActive ? <Radio size={17} /> : <Play size={17} />}
+        <>
+          <section className="native-live-hero">
+            <img className="native-live-hero-image" src={churchImage} alt="" />
+            <span className="native-live-hero-shade" aria-hidden="true" />
+            <img className="native-live-hero-logo" src={egcLogo} alt="Église Glorieuse du Christ" />
+            <div className="native-live-hero-copy">
+              <span className="native-live-eyebrow">ÉGLISE GLORIEUSE DU CHRIST</span>
+              <h1>Vivez les cultes en direct</h1>
+              <p>Retrouvez les célébrations et les prédications de l’Église.</p>
+              <span className={`native-live-status${liveIsActive ? " is-live" : ""}`} role="status">
+                <span aria-hidden="true" />
+                {liveLoading ? "Recherche du direct…" : liveIsActive ? "EN DIRECT" : "REDIFFUSIONS DISPONIBLES"}
               </span>
-              <div>
-                <span>{activeTab === "live" && liveIsActive ? "DIFFUSION EN COURS" : activeTab === "videos" ? "À REVOIR" : "À LA UNE"}</span>
-                <h2>{displayedVideo.title}</h2>
-              </div>
             </div>
-          )}
-          <div className={isAndroidApp ? `native-live-player${expandedVideo ? " is-expanded" : ""}` : undefined}>
-            <div className={isAndroidApp ? "native-live-video-frame" : undefined} style={isAndroidApp ? undefined : { position: "relative", width: "100%", paddingTop: "56.25%" }}>
-            <iframe
-              src={`https://www.youtube.com/embed/${displayedVideo.id}?playsinline=1&rel=0&origin=${encodeURIComponent(window.location.origin)}`}
-              title={displayedVideo.title}
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              referrerPolicy="unsafe-url"
-              loading={isAndroidApp || !isDesktopWeb ? "eager" : "lazy"}
-              allowFullScreen
-              className={isAndroidApp ? "native-live-iframe" : undefined}
-              style={isAndroidApp ? undefined : {
-                position: "absolute",
-                inset: 0,
-                width: "100%",
-                height: "100%",
-                border: 0,
-                borderRadius: 14,
-              }}
-            />
-            </div>
-            {isAndroidApp && (
-              <button
-                type="button"
-                className="native-live-expand"
-                onClick={() => setExpandedVideo((expanded) => !expanded)}
-                aria-label={expandedVideo ? "Réduire le lecteur vidéo" : "Agrandir le lecteur vidéo"}
-                aria-pressed={expandedVideo}
-              >
-                {expandedVideo ? <Minimize2 size={19} /> : <Maximize2 size={19} />}
-              </button>
-            )}
-          </div>
-          {!isAndroidApp && (
-            <h2 className="web-live-video-title">{displayedVideo.title}</h2>
-          )}
-        </section>
-      )}
+          </section>
 
-      {(!isAndroidApp || activeTab === "videos") && (
-      <section className={isAndroidApp ? "native-live-library" : "web-live-library"}>
-        <div className={isAndroidApp ? "native-live-library-heading" : "web-live-library-heading"}>
-          <div>
-            <h3 className={isAndroidApp ? undefined : "web-live-section-title"}>
-              {isAndroidApp
-                ? "Les prédications des 4 dimanches du mois"
-                : isDesktopWeb ? "Rediffusions" : "Vidéos et événements de l’église"}
-            </h3>
-            {!isAndroidApp && isDesktopWeb && <span>LES VIDÉOS ET ÉVÉNEMENTS DE L’ÉGLISE</span>}
-          </div>
-          {isAndroidApp && <span>LES DERNIÈRES VIDÉOS</span>}
-          {!isAndroidApp && isDesktopWeb && (
-            <div className="web-live-carousel-controls">
-              {showingLive === false && liveIsActive && (
+          <nav className="native-live-tabs" aria-label="Contenu vidéo">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "live"}
+              className={activeTab === "live" ? "is-active" : ""}
+              onClick={() => setActiveTab("live")}
+            >
+              <Radio size={16} aria-hidden="true" />
+              Direct
+              {liveIsActive && <span className="native-live-tab-indicator" aria-label="En cours" />}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "videos"}
+              className={activeTab === "videos" ? "is-active" : ""}
+              onClick={() => setActiveTab("videos")}
+            >
+              <Play size={16} aria-hidden="true" />
+              Prédications
+            </button>
+          </nav>
+
+          {displayedVideo && (
+            <section className="native-live-featured">
+              <div className="native-live-featured-heading">
+                <span className="native-live-featured-icon" aria-hidden="true">
+                  {activeTab === "live" && liveIsActive ? <Radio size={17} /> : <Play size={17} />}
+                </span>
+                <div>
+                  <span>{activeTab === "live" && liveIsActive ? "DIFFUSION EN COURS" : activeTab === "videos" ? "À REVOIR" : "À LA UNE"}</span>
+                  <h2>{displayedVideo.title}</h2>
+                </div>
+              </div>
+              <div className={`native-live-player${expandedVideo ? " is-expanded" : ""}`}>
+                <div className="native-live-video-frame">
+                  <iframe
+                    src={`https://www.youtube.com/embed/${displayedVideo.id}?playsinline=1&rel=0&origin=${encodeURIComponent(window.location.origin)}`}
+                    title={displayedVideo.title}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    referrerPolicy="unsafe-url"
+                    loading="eager"
+                    allowFullScreen
+                    className="native-live-iframe"
+                  />
+                </div>
                 <button
                   type="button"
-                  className="web-live-return-button"
-                  onClick={() => {
-                    setSelectedReplay(false);
-                    setIsPlayingInCover(true);
-                  }}
+                  className="native-live-expand"
+                  onClick={() => setExpandedVideo((expanded) => !expanded)}
+                  aria-label={expandedVideo ? "Réduire le lecteur vidéo" : "Agrandir le lecteur vidéo"}
+                  aria-pressed={expandedVideo}
                 >
-                  Reprendre le direct
+                  {expandedVideo ? <Minimize2 size={19} /> : <Maximize2 size={19} />}
                 </button>
-              )}
-            </div>
+              </div>
+            </section>
           )}
-        </div>
-        {videosLoading ? (
-          <p>{isAndroidApp ? "Chargement des prédications…" : "Chargement des vidéos…"}</p>
-        ) : displayedVideos.length === 0 ? (
-          <p style={{ color: dark ? "#a1a1a6" : "#6e6e73" }}>
-            {isAndroidApp
-              ? "Aucune prédication récente n’a été trouvée."
-              : "Aucune vidéo récente de l’église n’a été trouvée."}
-          </p>
-        ) : (
-          <>
-            {videosError && (
-              <p role="alert" style={{ color: dark ? "#f0b4ad" : "#983e37" }}>
-                {videosError}
-              </p>
-            )}
-            {isAndroidApp ? (
-              <div className="native-live-video-grid">{renderVideoCards(displayedVideos)}</div>
-            ) : webVideoSections.map((section) => (
-              <div className="web-live-video-section" key={section.id}>
-                <div className="web-live-video-section-heading">
-                  <h4>{section.title}</h4>
-                  {isDesktopWeb && (
-                    <div className="web-live-carousel-controls">
-                      <button
-                        type="button"
-                        aria-label={`Vidéos précédentes : ${section.title}`}
-                        onClick={() => replayCarouselRefs.current[section.id]?.scrollBy({ left: -320, behavior: "smooth" })}
-                      >
-                        <ChevronLeft size={20} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Vidéos suivantes : ${section.title}`}
-                        onClick={() => replayCarouselRefs.current[section.id]?.scrollBy({ left: 320, behavior: "smooth" })}
-                      >
-                        <ChevronRight size={20} aria-hidden="true" />
-                      </button>
+
+          {activeTab === "videos" && (
+            <section className="native-live-library">
+              <div className="native-live-library-heading">
+                <div>
+                  <h3>Les prédications des 4 dimanches du mois</h3>
+                </div>
+                <span>LES DERNIÈRES VIDÉOS</span>
+              </div>
+              {videosLoading ? (
+                <p>Chargement des prédications…</p>
+              ) : displayedVideos.length === 0 ? (
+                <p>Aucune prédication récente n’a été trouvée.</p>
+              ) : (
+                <>
+                  {videosError && <p role="alert" style={{ color: dark ? "#f0b4ad" : "#983e37" }}>{videosError}</p>}
+                  <div className="native-live-video-grid">{renderVideoCards(displayedVideos)}</div>
+                </>
+              )}
+            </section>
+          )}
+        </>
+      ) : (
+        <main className="live-editorial-page">
+          <header className="live-editorial-hero" data-scroll-reveal>
+            <img className="live-editorial-hero-image" src={churchImage} alt="" />
+            <span className="live-editorial-hero-shade" aria-hidden="true" />
+            <div className="live-editorial-hero-content">
+              <span className="live-editorial-eyebrow">DIRECT & REDIFFUSIONS · EGC</span>
+              <h1>Vivez les cultes en direct</h1>
+              <p>Retrouvez les célébrations, les prédications et les temps forts de l’Église Glorieuse du Christ.</p>
+              <a className="live-editorial-button live-editorial-button-gold" href="#live-player">
+                Accéder au direct <ArrowRight size={17} aria-hidden="true" />
+              </a>
+            </div>
+            <NextLiveCountdown announcements={announcements} isLive={liveIsActive} />
+          </header>
+
+          <section
+            className="live-editorial-stage"
+            id="live-player"
+            ref={livePlayerRef}
+            aria-labelledby="live-player-title"
+            data-scroll-reveal
+          >
+            <div className="live-editorial-stage-inner">
+              <div className="live-editorial-stage-heading">
+                <span className={`live-editorial-status${showingLive ? " is-live" : ""}`} role="status">
+                  <span aria-hidden="true" />
+                  {showingLive
+                    ? "EN DIRECT"
+                    : liveLoading
+                      ? "RECHERCHE DU DIRECT"
+                      : selectedReplay
+                        ? "REDIFFUSION"
+                        : liveStatusError
+                          ? "STATUT DU DIRECT INDISPONIBLE"
+                          : "PROCHAIN DIRECT"}
+                </span>
+                <h2 id="live-player-title">
+                  {webDisplayedVideo
+                    ? webDisplayedVideo.title
+                    : liveLoading
+                      ? "Vérification de la diffusion"
+                      : selectedReplay
+                        ? "Rediffusion indisponible"
+                        : "Le prochain direct"}
+                </h2>
+                <p>
+                  {showingLive
+                    ? "La célébration est en cours. Installez-vous et suivez le direct."
+                    : selectedReplay
+                      ? "Cette vidéo est chargée dans le lecteur principal."
+                      : liveLoading
+                        ? "Nous vérifions si une diffusion est en cours."
+                        : liveStatusError || "Retrouvez-nous dimanche à 09 h, heure de Brazzaville."}
+                </p>
+              </div>
+
+              <div className="live-editorial-stage-grid">
+                <div className="live-editorial-player-frame">
+                  {webDisplayedVideo ? (
+                    <iframe
+                      key={webDisplayedVideo.id}
+                      src={`https://www.youtube.com/embed/${webDisplayedVideo.id}?playsinline=1&rel=0&origin=${encodeURIComponent(window.location.origin)}`}
+                      title={webDisplayedVideo.title}
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      referrerPolicy="unsafe-url"
+                      loading={showingLive ? "eager" : "lazy"}
+                      allowFullScreen
+                    />
+                  ) : (
+                    <div className="live-editorial-player-placeholder" role="status">
+                      <span className="live-editorial-placeholder-icon">
+                        {liveLoading ? <Radio size={25} aria-hidden="true" /> : <CalendarDays size={25} aria-hidden="true" />}
+                      </span>
+                      <strong>{liveLoading ? "Recherche du direct" : "Rendez-vous dimanche à 09 h"}</strong>
+                      <p>
+                        {liveLoading
+                          ? "Le lecteur apparaîtra dès qu’une diffusion sera disponible."
+                          : "Heure de Brazzaville · Retrouvez les rediffusions ci-dessous."}
+                      </p>
+                      {!liveLoading && (
+                        <a className="live-editorial-text-link" href={live?.url || DEFAULT_CHANNEL_URL} target="_blank" rel="noreferrer">
+                          Ouvrir la chaîne YouTube <ArrowRight size={15} aria-hidden="true" />
+                        </a>
+                      )}
                     </div>
                   )}
                 </div>
-                <div
-                  ref={(element) => {
-                    replayCarouselRefs.current[section.id] = element;
-                  }}
-                  className="web-live-video-grid"
-                >
-                  {renderVideoCards(section.videos)}
-                </div>
+
+                <aside className="live-editorial-info">
+                  <span className="live-editorial-info-kicker">INFORMATIONS PRATIQUES</span>
+                  <h3>{showingLive ? "Suivez le rassemblement" : "Retrouvez-nous en ligne"}</h3>
+                  <div className="live-editorial-info-row">
+                    <Clock3 size={18} aria-hidden="true" />
+                    <span><strong>Chaque dimanche · 09 h</strong><small>Heure de Brazzaville</small></span>
+                  </div>
+                  <div className="live-editorial-info-row">
+                    <MapPin size={18} aria-hidden="true" />
+                    <span><strong>Église Glorieuse du Christ</strong><small>Diffusion en ligne · Congo</small></span>
+                  </div>
+                  <div className="live-editorial-actions">
+                    <button className="live-editorial-button live-editorial-button-gold" type="button" onClick={shareCurrentVideo}>
+                      <Share2 size={16} aria-hidden="true" />
+                      {showingLive ? "Partager le direct" : selectedReplay ? "Partager cette rediffusion" : "Partager la page"}
+                    </button>
+                    <Link className="live-editorial-button live-editorial-button-outline" to="/prayer">
+                      Demander la prière <ArrowRight size={16} aria-hidden="true" />
+                    </Link>
+                    <Link className="live-editorial-visit-link" to="/visiteurs">
+                      Planifier une visite
+                    </Link>
+                    {selectedReplay && (
+                      <button className="live-editorial-return" type="button" onClick={returnToDirect}>
+                        {liveIsActive ? "Reprendre le direct" : "Voir le prochain direct"}
+                      </button>
+                    )}
+                  </div>
+                  <p className="live-editorial-feedback" aria-live="polite">{shareFeedback}</p>
+                </aside>
               </div>
-            ))}
-          </>
-        )}
-      </section>
+            </div>
+          </section>
+
+          <section className="live-editorial-library" id="rediffusions" aria-labelledby="live-library-title">
+            <div className="live-editorial-library-inner">
+              <div className="live-editorial-library-heading" data-scroll-reveal>
+                <div>
+                  <span className="live-editorial-library-eyebrow">À REVOIR · EGC</span>
+                  <h2 id="live-library-title">Rediffusions</h2>
+                  <p>Revivez les cultes, les messages et les temps forts de l’Église.</p>
+                </div>
+                {selectedReplay && (
+                  <button className="live-editorial-return" type="button" onClick={returnToDirect}>
+                    {liveIsActive ? "Reprendre le direct" : "Voir le prochain direct"}
+                    <ArrowRight size={16} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+
+              <div className="live-editorial-filters" role="group" aria-label="Filtrer les rediffusions" data-scroll-reveal>
+                {REPLAY_FILTERS.map((filter) => (
+                  <button
+                    key={filter.id}
+                    type="button"
+                    className={activeFilter === filter.id ? "is-active" : ""}
+                    aria-pressed={activeFilter === filter.id}
+                    onClick={() => setActiveFilter(filter.id)}
+                  >
+                    {filter.label}
+                  </button>
+                ))}
+              </div>
+
+              {videosError && <p className="live-editorial-error" role="status">{videosError}</p>}
+              {videosLoading ? (
+                <p className="live-editorial-empty">Chargement des rediffusions…</p>
+              ) : filteredVideos.length === 0 ? (
+                <p className="live-editorial-empty">Aucune vidéo dans cette catégorie pour le moment.</p>
+              ) : (
+                <div className="live-editorial-grid">
+                  {filteredVideos.map((video) => {
+                    const category = getReplayCategory(video);
+                    const categoryLabel = REPLAY_FILTERS.find((filter) => filter.id === category)?.label || "Vidéo EGC";
+                    const active = selectedReplay && selectedVideo?.id === video.id;
+                    return (
+                      <article className={`live-editorial-card${active ? " is-active" : ""}`} key={video.id} data-scroll-reveal>
+                        <button
+                          className="live-editorial-card-button"
+                          type="button"
+                          onClick={() => selectReplay(video)}
+                          aria-pressed={active}
+                        >
+                          <span className="live-editorial-card-image">
+                            <img src={`https://i.ytimg.com/vi/${video.id}/hqdefault.jpg`} alt="" loading="lazy" />
+                            <span className="live-editorial-card-play"><Play size={19} fill="currentColor" aria-hidden="true" /></span>
+                          </span>
+                          <span className="live-editorial-card-copy">
+                            <span className="live-editorial-card-meta">
+                              <span>{categoryLabel}</span>
+                              {formatDate(video.date) && <time dateTime={video.date}>{formatDate(video.date)}</time>}
+                            </span>
+                            <strong>{video.title}</strong>
+                            <span className="live-editorial-card-source">Église Glorieuse du Christ</span>
+                            <span className="live-editorial-card-action">
+                              Regarder la rediffusion <ArrowRight size={16} aria-hidden="true" />
+                            </span>
+                          </span>
+                        </button>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+        </main>
       )}
     </div>
   );

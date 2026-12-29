@@ -17,6 +17,7 @@ const EMPTY_FORM = {
   countdownEnabled: false,
   directDay: "",
   directTime: "",
+  expiresAt: "",
   contenu: "",
   image: "",
   showInCarousel: false,
@@ -31,6 +32,13 @@ const FREQUENCY_OPTIONS = [
   "4e dimanche du mois",
 ];
 const ANNOUNCEMENT_TYPES = ["Culte", "Séminaire", "Prière", "Spéciaux", "Retraite"];
+
+function formatLocalDateTime(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return localDate.toISOString().slice(0, 16);
+}
 
 async function fetchAnnouncements(token) {
   const response = await fetch(`${API}/api/admin/annonces`, {
@@ -199,7 +207,12 @@ export default function AdminAnnouncements({
             Authorization: `Bearer ${token}`,
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ ...form, image, orateurImage }),
+          body: JSON.stringify({
+            ...form,
+            image,
+            orateurImage,
+            expiresAt: form.expiresAt ? new Date(form.expiresAt).toISOString() : "",
+          }),
         },
       );
       const data = response.status === 204 ? null : await response.json();
@@ -234,6 +247,7 @@ export default function AdminAnnouncements({
       countdownEnabled: Boolean(announcement.countdownEnabled),
       directDay: announcement.directDay ?? "",
       directTime: announcement.directTime ?? "",
+      expiresAt: formatLocalDateTime(announcement.expiresAt),
       contenu: announcement.contenu,
       image: announcement.image,
       showInCarousel: announcement.showInCarousel,
@@ -408,6 +422,19 @@ export default function AdminAnnouncements({
           <label>
             Date
             <input name="date" value={form.date} onChange={updateForm} maxLength={80} placeholder="Ex. dimanche à 10 h" />
+          </label>
+          <label>
+            Date et heure de suppression automatique (heure locale)
+            <input
+              name="expiresAt"
+              type="datetime-local"
+              min={formatLocalDateTime(new Date())}
+              value={form.expiresAt}
+              onChange={updateForm}
+            />
+            <span className="admin-announcement-file">
+              Facultatif. L’annonce disparaîtra à cette heure, même si le site ou l’application est hors connexion.
+            </span>
           </label>
           <label>
             Lieu
@@ -596,6 +623,11 @@ export default function AdminAnnouncements({
                   {announcement.type} · {announcement.date || "Date à confirmer"} ·{" "}
                   {announcement.showInCarousel ? "Dans le carrousel" : "Hors carrousel"}
                 </p>
+                {announcement.expiresAt && (
+                  <p>
+                    Suppression prévue le {new Date(announcement.expiresAt).toLocaleString("fr-FR")}
+                  </p>
+                )}
                 <p>
                   {announcement.lieu || "Lieu à confirmer"}
                   {announcement.orateur ? ` · Orateur : ${announcement.orateur}` : ""}

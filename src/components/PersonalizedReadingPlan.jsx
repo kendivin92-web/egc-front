@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import bible from "../bible_segond_21_fr.json";
 import { getOfflinePreference, setOfflinePreference } from "../services/offlineStorage.js";
+import "./PersonalizedReadingPlan.css";
 
 const THEMES = [
   {
@@ -170,6 +171,16 @@ const BOOKS = bible.Testaments.flatMap((testament) => testament.Books);
 const STORAGE_KEY = "egc_personalized_reading_progress";
 const SELECTED_THEME_KEY = "egc_personalized_reading_theme";
 
+function formatVerseText(text) {
+  const cleaned = text
+    .replace(/^[»«]\s*/, "")
+    .replace(/\s*[»«]$/, "")
+    .trim()
+    .replace(/(\S)([:!?;])/g, "$1\u00A0$2");
+
+  return `«\u00A0${cleaned}\u00A0»`;
+}
+
 function readCompletedVerses() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
@@ -190,7 +201,7 @@ function readSelectedTheme() {
   }
 }
 
-export default function PersonalizedReadingPlan({ dark }) {
+export default function PersonalizedReadingPlan() {
   const [selectedThemeId, setSelectedThemeId] = useState(readSelectedTheme);
   const [completedVerses, setCompletedVerses] = useState(readCompletedVerses);
   const [preferencesLoaded, setPreferencesLoaded] = useState(false);
@@ -261,6 +272,9 @@ export default function PersonalizedReadingPlan({ dark }) {
   const completedCount = readings.filter((reading) =>
     completedVerses.includes(reading.id),
   ).length;
+  const progressPercent = readings.length
+    ? Math.round((completedCount / readings.length) * 100)
+    : 0;
 
   const toggleCompleted = (readingId) => {
     setCompletedVerses((current) =>
@@ -271,7 +285,7 @@ export default function PersonalizedReadingPlan({ dark }) {
   };
 
   return (
-    <main className={`personalized-plan${dark ? " is-dark" : ""}`}>
+    <main className="personalized-plan">
       <header className="personalized-plan-hero">
         <span className="personalized-plan-eyebrow">LECTURE GUIDÉE PAR THÈME</span>
         <h1>Votre plan de lecture personnalisé</h1>
@@ -314,9 +328,22 @@ export default function PersonalizedReadingPlan({ dark }) {
             <h2>{theme.label}</h2>
             <p>{theme.description}</p>
           </div>
-          <span className="personalized-plan-progress">
-            {completedCount}/{readings.length} lus
-          </span>
+          <div
+            className="personalized-plan-progress"
+            role="progressbar"
+            aria-label="Progression du parcours thématique"
+            aria-valuemin="0"
+            aria-valuemax={readings.length}
+            aria-valuenow={completedCount}
+          >
+            <span>{completedCount}/{readings.length} lus</span>
+            <span className="personalized-plan-progress-track" aria-hidden="true">
+              <span
+                className="personalized-plan-progress-fill"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </span>
+          </div>
         </div>
 
         {readings.map((reading, index) => (
@@ -329,7 +356,9 @@ export default function PersonalizedReadingPlan({ dark }) {
               <strong>{reading.id}</strong>
             </div>
             <p>
-              {reading.text || "Ce passage n’est pas disponible dans la Bible locale."}
+              {reading.text
+                ? formatVerseText(reading.text)
+                : "Ce passage n’est pas disponible dans la Bible locale."}
             </p>
             <label className="personalized-plan-check">
               <input
@@ -337,6 +366,7 @@ export default function PersonalizedReadingPlan({ dark }) {
                 checked={completedVerses.includes(reading.id)}
                 onChange={() => toggleCompleted(reading.id)}
               />
+              <span className="personalized-plan-check-control" aria-hidden="true" />
               <span>Marquer comme lu</span>
             </label>
           </article>

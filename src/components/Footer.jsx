@@ -151,9 +151,8 @@ export default function Footer({ dark }) {
                 <span>+242 06 752 74 74</span>
               </div>
               {!Capacitor.isNativePlatform() && (
-                <a
-                  href="https://github.com/mpenaclotilde-hub/L-glise-glorieuse-du-Christ-/releases/latest/download/EGC-Flutter.apk"
-                  download="EGC-Flutter.apk"
+                <Link
+                  to="/telecharger"
                   style={{
                     display: "inline-flex",
                     width: "fit-content",
@@ -170,8 +169,8 @@ export default function Footer({ dark }) {
                   }}
                 >
                   <FaDownload size={15} />
-                  Télécharger l’application Android
-                </a>
+                  Télécharger Android
+                </Link>
               )}
             </div>
           </div>

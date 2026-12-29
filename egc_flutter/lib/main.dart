@@ -6,7 +6,7 @@ import 'dart:ui' show FontFeature, ImageFilter;
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable, compute;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/scheduler.dart';
@@ -27,10 +27,10 @@ import 'package:timezone/timezone.dart' as tz;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
-const _defaultSiteUrl =
-    'https://l-glise-glorieuse-du-christ-production-42085872.up.railway.app';
-const _defaultApiUrl =
-    'https://optimistic-enjoyment-production-8de52330.up.railway.app';
+import 'a_lecoute_de_la_parole.dart';
+
+const _defaultSiteUrl = 'https://egctest.trasenel.cg';
+const _defaultApiUrl = 'https://api-egctest.trasenel.cg';
 final siteUrl = const String.fromEnvironment(
   'EGC_SITE_URL',
   defaultValue: _defaultSiteUrl,
@@ -52,19 +52,34 @@ Apprends-moi à marcher selon ta volonté, dans la paix, l'espérance et l'amour
 Merci pour ton salut et pour ta fidélité.
 Amen.''';
 const _completedBibleChaptersPrefsKey = 'egc_bible_completed_chapters';
+const _bibleTranslations = <(String, String, String)>[
+  ('LSG1910', 'Louis Segond 1910', 'assets/bible.json'),
+  ('S21', 'Segond 21', 'assets/bible-segond-21.json'),
+  ('FRC97', 'Français courant 1997', 'assets/images/bible-fr.json'),
+  ('SEMEUR2000', 'Bible du Semeur 2000', 'assets/bible-semeur-2000.json'),
+];
 const _dailyShareGoal = 3;
 const _dailySharePrefsKey = 'egc_invitation_daily_share';
 const _monthlySharePrefsKey = 'egc_invitation_monthly_share';
 const _appDownloadUrl = String.fromEnvironment(
   'EGC_APP_DOWNLOAD_URL',
-  defaultValue:
-      'https://l-glise-glorieuse-du-christ-production-42085872.up.railway.app/',
+  defaultValue: 'https://egctest.trasenel.cg/',
 );
 const _memberSessionPrefsKey = 'egc_member_session';
 const _memberSessionExpiresAtPrefsKey = 'egc_member_session_expires_at';
 const _memberProfilePrefsKey = 'egc_member_profile';
 const _memberStatusPrefsKey = 'egc_member_status';
 const _memberIdPrefsKey = 'egc_member_id';
+const _memberPhotoCacheFilePrefix = 'egc_member_profile_photo_';
+const _memberPhotoCacheWarning =
+    'Photo disponible en ligne, mais la copie hors connexion n’a pas pu être enregistrée.';
+const _memberAppDataOwnerPrefsKey = 'egc_member_app_data_owner_v1';
+const _memberAppDataLastSyncedPrefsKey = 'egc_member_app_data_last_synced_v1';
+const _memberAppDataLocalUpdatesPrefsKey =
+    'egc_member_app_data_local_updates_v1';
+final _memberAppDataKeyPattern = RegExp(
+  r'^egc_(?:bible_(?:completed_chapters|favorites|translation|history)|daily_bible_read_date|donation_history|reading_plan_completed(?:_morning|_evening)?|reading_plan_verse_progress_\d+_(?:morning|evening)_(?:last|total|reference)|invitation_(?:daily|monthly)_share|parole_saved_episodes_v1)$',
+);
 const _memberChurchRoles = [
   'Accueil',
   'Chantre',
@@ -77,6 +92,67 @@ const _memberChurchRoles = [
   'Traduction',
   'Chef de département',
 ];
+
+void _showFormAlert(
+  BuildContext context,
+  String message, {
+  bool success = false,
+}) {
+  final messenger = ScaffoldMessenger.of(context);
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        duration: Duration(seconds: success ? 5 : 6),
+        backgroundColor: success
+            ? const Color(0xFF197447)
+            : Theme.of(context).colorScheme.error,
+        content: Row(
+          children: [
+            Icon(
+              success ? Icons.check_circle_outline : Icons.error_outline,
+              color: Colors.white,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(message, style: const TextStyle(color: Colors.white)),
+            ),
+          ],
+        ),
+      ),
+    );
+}
+
+Future<File?> _memberPhotoCacheFile(int? memberId) async {
+  if (memberId == null) return null;
+  final directory = await getApplicationSupportDirectory();
+  return File(
+    '${directory.path}${Platform.pathSeparator}'
+    '$_memberPhotoCacheFilePrefix$memberId.bin',
+  );
+}
+
+Future<Uint8List?> _readMemberPhotoCache(int? memberId) async {
+  final file = await _memberPhotoCacheFile(memberId);
+  if (file == null || !await file.exists()) return null;
+  final bytes = await file.readAsBytes();
+  return bytes.isEmpty ? null : bytes;
+}
+
+Future<void> _writeMemberPhotoCache(int? memberId, Uint8List bytes) async {
+  if (bytes.isEmpty) return;
+  final file = await _memberPhotoCacheFile(memberId);
+  if (file == null) return;
+  await file.parent.create(recursive: true);
+  await file.writeAsBytes(bytes, flush: true);
+}
+
+Future<void> _deleteMemberPhotoCache(int? memberId) async {
+  final file = await _memberPhotoCacheFile(memberId);
+  if (file != null && await file.exists()) await file.delete();
+}
+
 const _appSettingsPrefsKey = 'egc_app_settings_v1';
 const _formationStatusPrefsKey = 'egc_formation_status_tokens_v1';
 const _testimonyMailboxPrefsKey = 'egc_testimony_mailbox_tokens_v1';
@@ -154,6 +230,19 @@ DateTime? nextDirectAt(Map<String, dynamic>? announcement, {DateTime? now}) {
     scheduledLocal = scheduledLocal.add(const Duration(days: 7));
   }
   return scheduledLocal.subtract(const Duration(hours: 1));
+}
+
+List<Map<String, dynamic>> filterUnexpiredAnnouncements(
+  Iterable<Map<String, dynamic>> announcements, {
+  DateTime? now,
+}) {
+  final currentTime = now ?? DateTime.now();
+  return announcements.where((announcement) {
+    final value = announcement['expiresAt'];
+    if (value == null || value.toString().isEmpty) return true;
+    final expiration = DateTime.tryParse(value.toString());
+    return expiration != null && expiration.isAfter(currentTime);
+  }).toList();
 }
 
 int _readMonthlyShareCount(SharedPreferences prefs, [DateTime? date]) {
@@ -265,7 +354,7 @@ class _LiveFullscreenPlayerState extends State<_LiveFullscreenPlayer> {
                     children: [
                       const Text(
                         'Qualité',
-                        style: TextStyle(color: egcSoftWhite),
+                        style: const TextStyle(color: egcSoftWhite),
                       ),
                       const SizedBox(width: 8),
                       LiveResolutionSelector(
@@ -276,46 +365,46 @@ class _LiveFullscreenPlayerState extends State<_LiveFullscreenPlayer> {
                     ],
                   ),
                 ),
-                Positioned(
-                  left: 12,
-                  right: 12,
-                  bottom: 64,
-                  child: Align(
-                    alignment: Alignment.bottomLeft,
-                    child: LiveCommentFeed(comments: widget.comments),
+              ],
+            ),
+          ),
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 68,
+            child: Align(
+              alignment: Alignment.bottomLeft,
+              child: LiveCommentFeed(comments: widget.comments),
+            ),
+          ),
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 8,
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: widget.commentController,
+                    maxLength: _liveCommentMaxLength,
+                    maxLines: 1,
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: (_) => widget.onSendComment(),
+                    decoration: const InputDecoration(
+                      hintText: 'Écrire un commentaire…',
+                      counterText: '',
+                      isDense: true,
+                      filled: true,
+                      fillColor: Colors.black54,
+                      border: OutlineInputBorder(),
+                    ),
                   ),
                 ),
-                Positioned(
-                  left: 12,
-                  right: 12,
-                  bottom: 8,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: widget.commentController,
-                          maxLength: _liveCommentMaxLength,
-                          maxLines: 1,
-                          textInputAction: TextInputAction.send,
-                          onSubmitted: (_) => widget.onSendComment(),
-                          decoration: const InputDecoration(
-                            hintText: 'Écrire un commentaire…',
-                            counterText: '',
-                            isDense: true,
-                            filled: true,
-                            fillColor: Colors.black54,
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      IconButton.filled(
-                        tooltip: 'Envoyer le commentaire',
-                        onPressed: widget.onSendComment,
-                        icon: const Icon(Icons.send),
-                      ),
-                    ],
-                  ),
+                const SizedBox(width: 8),
+                IconButton.filled(
+                  tooltip: 'Envoyer le commentaire',
+                  onPressed: widget.onSendComment,
+                  icon: const Icon(Icons.send),
                 ),
               ],
             ),
@@ -394,7 +483,7 @@ ThemeData _buildEgcTheme(Brightness brightness, EgcAppSettings settings) {
       ? Color.lerp(settings.primaryColor, Colors.white, 0.18)!
       : settings.primaryColor;
   final secondary = settings.secondaryColor;
-  final muted = isDark ? const Color(0xFFADB8C7) : const Color(0xFF687386);
+  final muted = isDark ? const Color(0xFFADB8C7) : const Color(0xFF626E80);
   final surface = isDark
       ? const Color(0xFF132337)
       : settings.interfaceSurfaceColor;
@@ -415,6 +504,7 @@ ThemeData _buildEgcTheme(Brightness brightness, EgcAppSettings settings) {
         onSecondary: _contrastingForeground(secondary),
         surface: surface,
         onSurface: navy,
+        onSurfaceVariant: muted,
         outline: border,
         outlineVariant: border,
         error: const Color(0xFFB23B3B),
@@ -457,7 +547,7 @@ ThemeData _buildEgcTheme(Brightness brightness, EgcAppSettings settings) {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: surface,
+      fillColor: isDark ? colorScheme.surfaceContainerHigh : surface,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       hintStyle: TextStyle(color: muted),
       labelStyle: TextStyle(color: muted),
@@ -871,28 +961,31 @@ class _EgcAppSettingsScope extends InheritedNotifier<EgcAppSettings> {
 }
 
 class EgcAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const EgcAppBar({super.key});
+  const EgcAppBar({super.key, this.transparent = false});
+
+  final bool transparent;
 
   @override
   Size get preferredSize => const Size.fromHeight(64);
 
   void _goBack(BuildContext context) {
-    final navigator = Navigator.of(context);
-    if (navigator.canPop()) {
-      navigator.pop();
-    } else {
-      context.findAncestorStateOfType<_HomeShellState>()?.selectTab(0);
-    }
+    _popCurrentRouteOrReturnToPreviousSection(context);
   }
 
   @override
   Widget build(BuildContext context) => AppBar(
     toolbarHeight: 64,
+    backgroundColor: transparent ? Colors.transparent : null,
+    surfaceTintColor: transparent ? Colors.transparent : null,
+    elevation: transparent ? 0 : null,
+    scrolledUnderElevation: transparent ? 0 : null,
     automaticallyImplyLeading: false,
     leadingWidth: 56,
     leading: Padding(
-      padding: const EdgeInsets.only(left: 12),
+      padding: const EdgeInsets.only(left: 8),
       child: IconButton(
+        key: const ValueKey('egc-appbar-back-button'),
+        tooltip: 'Retour',
         onPressed: () => _goBack(context),
         icon: const Icon(Icons.chevron_left, size: 22),
         style: IconButton.styleFrom(
@@ -900,7 +993,7 @@ class EgcAppBar extends StatelessWidget implements PreferredSizeWidget {
           shape: const CircleBorder(),
           side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
         ),
-        constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+        constraints: const BoxConstraints.tightFor(width: 48, height: 48),
         padding: EdgeInsets.zero,
       ),
     ),
@@ -908,14 +1001,16 @@ class EgcAppBar extends StatelessWidget implements PreferredSizeWidget {
     title: Row(
       children: [
         Image.asset(
-          _themeAwareLogoAsset(context),
+          transparent
+              ? 'assets/images/logoNew-transparent.png'
+              : _themeAwareLogoAsset(context),
           key: const ValueKey('egc-theme-aware-logo'),
           width: 44,
           height: 44,
           fit: BoxFit.contain,
         ),
         const SizedBox(width: 12),
-        const Expanded(
+        Expanded(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -923,7 +1018,7 @@ class EgcAppBar extends StatelessWidget implements PreferredSizeWidget {
               Text(
                 'EGC',
                 style: TextStyle(
-                  color: egcBlue,
+                  color: transparent ? Colors.white : egcBlue,
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 1.9,
@@ -936,7 +1031,9 @@ class EgcAppBar extends StatelessWidget implements PreferredSizeWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: Color(0xFF6E6E73),
+                  color: transparent
+                      ? const Color(0xFFD8E5F6)
+                      : const Color(0xFF6E6E73),
                   fontSize: 9,
                   fontWeight: FontWeight.w600,
                   letterSpacing: 0.8,
@@ -1133,36 +1230,64 @@ Widget _eventPill(String label, {bool modal = false}) => Container(
   ),
 );
 
-Widget _eventInfo(String label, Object value, {bool gold = false}) => Container(
-  width: double.infinity,
-  padding: const EdgeInsets.all(12),
-  decoration: BoxDecoration(
-    color: gold ? const Color(0x1FC9A84C) : const Color(0x0F173B70),
-    borderRadius: BorderRadius.circular(12),
-  ),
-  child: Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        label.toUpperCase(),
-        style: TextStyle(
-          color: gold ? const Color(0xFFC9A84C) : const Color(0xFF8A94A5),
-          fontSize: 10,
-          letterSpacing: 0.8,
+Widget _eventInfo(
+  BuildContext context,
+  String label,
+  Object value, {
+  bool gold = false,
+}) {
+  final colors = Theme.of(context).colorScheme;
+  final isDark = colors.brightness == Brightness.dark;
+  return Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: gold
+          ? isDark
+                ? const Color(0xFF392D17)
+                : const Color(0xFFFFF6E5)
+          : colors.surfaceContainerHigh,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label.toUpperCase(),
+          style: TextStyle(
+            color: gold
+                ? isDark
+                      ? const Color(0xFFF2D28B)
+                      : const Color(0xFF785B20)
+                : colors.onSurfaceVariant,
+            fontSize: 10,
+            letterSpacing: 0.8,
+          ),
         ),
-      ),
-      const SizedBox(height: 4),
-      Text(
-        value.toString(),
-        style: TextStyle(
-          color: Color(0xFF1D2C45),
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
+        const SizedBox(height: 4),
+        Text(
+          value.toString(),
+          style: TextStyle(
+            color: colors.onSurface,
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+          ),
         ),
-      ),
-    ],
-  ),
-);
+      ],
+    ),
+  );
+}
+
+void _popCurrentRouteOrReturnToPreviousSection(BuildContext context) {
+  final navigator = Navigator.of(context);
+  if (navigator.canPop()) {
+    navigator.pop();
+  } else {
+    context
+        .findAncestorStateOfType<_HomeShellState>()
+        ?._navigateToPreviousTab();
+  }
+}
 
 class _TabNavigationObserver extends NavigatorObserver {
   _TabNavigationObserver(this.onDepthChanged);
@@ -1217,6 +1342,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int index = 0;
   bool _isImmersiveMode = false;
   final List<int> _tabRouteDepths = [1, 1, 1, 1];
+  final List<int> _tabHistory = [];
   late final List<_TabNavigationObserver> _tabNavigationObservers =
       List.generate(
         _tabRouteDepths.length,
@@ -1229,8 +1355,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   bool _showApprovalWelcome = false;
   bool _approvalCheckUnavailable = false;
   bool _checkingMemberApproval = false;
+  bool _syncingMemberAppData = false;
+  bool _memberAppDataSyncErrorNotified = false;
   int? _memberId;
   Timer? _memberApprovalTimer;
+  Timer? _memberAppDataSyncTimer;
+  Timer? _memberPresenceTimer;
   bool get _memberSessionPending =>
       _memberSessionPresent && _memberStatus == 'pending';
   bool get _memberSessionRejected =>
@@ -1284,6 +1414,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _bibleScreenKey.currentState?._refreshForMemberSession();
     _startMemberApprovalPolling();
     unawaited(_refreshMemberApproval());
+    _startMemberAppDataSync();
+    _startMemberPresence();
   }
 
   Future<void> _clearMemberSession(SharedPreferences prefs) async {
@@ -1295,10 +1427,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   Future<void> _logout() async {
+    await _syncMemberAppDataSafely(notify: true);
     final prefs = await SharedPreferences.getInstance();
     await _clearMemberSession(prefs);
     if (!mounted) return;
     _memberApprovalTimer?.cancel();
+    _memberAppDataSyncTimer?.cancel();
+    _memberPresenceTimer?.cancel();
     setState(() {
       _memberSessionPresent = false;
       _memberSessionActive = false;
@@ -1306,6 +1441,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       _showApprovalWelcome = false;
       _approvalCheckUnavailable = false;
       _memberId = null;
+      _tabHistory.clear();
       index = 1;
     });
     _homeScreenKey.currentState?._refreshForMemberSession();
@@ -1336,12 +1472,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       _showApprovalWelcome = showWelcome;
       _memberId = result.memberId;
       _approvalCheckUnavailable = false;
+      _tabHistory.clear();
       index = 0;
     });
     _homeScreenKey.currentState?._refreshForMemberSession();
     _bibleScreenKey.currentState?._refreshForMemberSession();
     _startMemberApprovalPolling();
     unawaited(_refreshMemberApproval());
+    _startMemberAppDataSync(notify: true);
+    _startMemberPresence();
     if (result.status == 'rejected') {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -1349,6 +1488,68 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             'Votre accès membre a été refusé. Seules la Bible, Visiteurs et Mon profil restent accessibles.',
           ),
         ),
+      );
+    }
+  }
+
+  void _startMemberAppDataSync({bool notify = false}) {
+    _memberAppDataSyncTimer?.cancel();
+    unawaited(_syncMemberAppDataSafely(notify: notify));
+    _memberAppDataSyncTimer = Timer.periodic(
+      const Duration(minutes: 2),
+      (_) => unawaited(_syncMemberAppDataSafely()),
+    );
+  }
+
+  Future<void> _syncMemberAppDataSafely({bool notify = false}) async {
+    if (!_memberSessionPresent || _syncingMemberAppData) return;
+    _syncingMemberAppData = true;
+    try {
+      await _syncMemberAppData();
+      _memberAppDataSyncErrorNotified = false;
+    } catch (error, stackTrace) {
+      debugPrint(
+        'Impossible de synchroniser les activités du membre : '
+        '$error\n$stackTrace',
+      );
+      if (notify && mounted && !_memberAppDataSyncErrorNotified) {
+        _memberAppDataSyncErrorNotified = true;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Synchronisation indisponible. Vos données restent enregistrées sur cet appareil. $error',
+            ),
+          ),
+        );
+      }
+    } finally {
+      _syncingMemberAppData = false;
+    }
+  }
+
+  void _startMemberPresence() {
+    _memberPresenceTimer?.cancel();
+    unawaited(_sendMemberPresence());
+    _memberPresenceTimer = Timer.periodic(
+      const Duration(seconds: 45),
+      (_) => unawaited(_sendMemberPresence()),
+    );
+  }
+
+  Future<void> _sendMemberPresence() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString(_memberSessionPrefsKey);
+      if (token == null || token.isEmpty) return;
+      await _apiRequest(
+        '/api/members/presence',
+        method: 'POST',
+        headers: {'Authorization': 'Bearer $token'},
+        body: const {},
+      );
+    } catch (error, stackTrace) {
+      debugPrint(
+        'Impossible d’actualiser la présence membre : $error\n$stackTrace',
       );
     }
   }
@@ -1372,6 +1573,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       final status = await _fetchMemberSession(token);
       await prefs.setString(_memberStatusPrefsKey, status.status);
       await prefs.setInt(_memberIdPrefsKey, status.memberId);
+      if (status.profile != null) {
+        await prefs.setString(
+          _memberProfilePrefsKey,
+          jsonEncode(status.profile),
+        );
+      }
       if (!mounted) return;
       if (status.status == 'confirmed') {
         final wasConfirmed = _memberStatus == 'confirmed';
@@ -1380,6 +1587,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             !(prefs.getBool(_memberWelcomeSeenPrefsKey(status.memberId)) ??
                 false);
         setState(() {
+          if (!wasConfirmed) _tabHistory.clear();
           _memberSessionPresent = true;
           _memberSessionActive = true;
           _memberStatus = status.status;
@@ -1395,6 +1603,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         await prefs.remove(_memberWelcomeSeenPrefsKey(status.memberId));
         if (!mounted) return;
         setState(() {
+          if (!wasRejected) _tabHistory.clear();
           _memberSessionPresent = true;
           _memberSessionActive = false;
           _memberStatus = status.status;
@@ -1417,6 +1626,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       } else {
         final wasRejected = _memberStatus == 'rejected';
         setState(() {
+          if (wasRejected) _tabHistory.clear();
           _memberSessionPresent = true;
           _memberSessionActive = true;
           _memberStatus = status.status;
@@ -1450,6 +1660,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   @override
   void dispose() {
     _memberApprovalTimer?.cancel();
+    _memberAppDataSyncTimer?.cancel();
+    _memberPresenceTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -1458,15 +1670,31 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_enableImmersiveSystemUi());
+      unawaited(_homeScreenKey.currentState?._pruneExpiredAnnouncements());
+      unawaited(_homeScreenKey.currentState?._loadAnnouncements());
+      unawaited(_homeScreenKey.currentState?._loadLiveStatus());
       if (_memberSessionPresent) {
         unawaited(_refreshMemberApproval());
+        unawaited(_syncMemberAppDataSafely());
+        _startMemberPresence();
       }
       unawaited(_homeScreenKey.currentState?._loadMailboxNotification());
+    } else if (state == AppLifecycleState.paused && _memberSessionPresent) {
+      unawaited(_syncMemberAppDataSafely());
+      unawaited(_sendMemberPresence());
+      _memberPresenceTimer?.cancel();
     }
   }
 
   void selectTab(int value) {
-    setState(() => index = value);
+    _selectTab(value);
+  }
+
+  void _selectTab(int value, {bool rememberCurrent = true}) {
+    if (value != index) {
+      if (rememberCurrent) _tabHistory.add(index);
+      setState(() => index = value);
+    }
     if (_memberSessionPresent) {
       unawaited(_refreshMemberApproval());
     }
@@ -1475,6 +1703,37 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       unawaited(_homeScreenKey.currentState?._loadMonthlyShareStats());
       unawaited(_homeScreenKey.currentState?._loadBibleChapterStats());
     }
+  }
+
+  void _navigateToPreviousTab() {
+    final tabCount = _memberSessionRejected
+        ? 3
+        : _memberSessionActive
+        ? 4
+        : 3;
+    while (_tabHistory.isNotEmpty) {
+      final previousTab = _tabHistory.removeLast();
+      if (previousTab < tabCount && previousTab != index) {
+        _selectTab(previousTab, rememberCurrent: false);
+        return;
+      }
+    }
+    if (!_memberSessionRejected && index != 0) {
+      _selectTab(0, rememberCurrent: false);
+    }
+  }
+
+  bool get _hasPreviousTab {
+    final tabCount = _memberSessionRejected
+        ? 3
+        : _memberSessionActive
+        ? 4
+        : 3;
+    return _tabHistory.any((tab) => tab < tabCount && tab != index);
+  }
+
+  Future<void> _popCurrentTabRoute() async {
+    await _tabNavigationObservers[index].navigator?.maybePop();
   }
 
   void setImmersiveMode(bool enabled) {
@@ -1581,6 +1840,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final canReturnToPreviousPage =
+        _tabRouteDepths[index] > 1 || _hasPreviousTab || index != 0;
     final labels = _memberSessionRejected
         ? const ['Bible', 'Visiteurs', 'Mon Profil']
         : _memberSessionActive
@@ -1589,7 +1850,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final stackChildren = _memberSessionRejected
         ? <Widget>[
             _tabNavigator(0, BibleScreen(key: _bibleScreenKey)),
-            _tabNavigator(1, const VisitorJourneyScreen()),
+            _tabNavigator(
+              1,
+              VisitorJourneyScreen(isMemberConnected: _memberSessionPresent),
+            ),
             _tabNavigator(2, ProfileScreen(isMemberConnected: true)),
           ]
         : _memberSessionActive
@@ -1620,94 +1884,108 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             _tabNavigator(1, BibleScreen(key: _bibleScreenKey)),
             _tabNavigator(2, const VisitorJourneyScreen()),
           ];
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Scaffold(
-          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-          body: IndexedStack(index: index, children: stackChildren),
-          bottomNavigationBar:
-              _isImmersiveMode ||
-                  _tabRouteDepths[index] > 1 ||
-                  _showApprovalWelcome
-              ? null
-              : Container(
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surface,
-                    border: Border(
-                      top: BorderSide(
-                        color: Theme.of(context).colorScheme.outlineVariant,
+    return PopScope<Object?>(
+      canPop: !canReturnToPreviousPage,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        if (_tabRouteDepths[index] > 1) {
+          unawaited(_popCurrentTabRoute());
+        } else if (_hasPreviousTab) {
+          _navigateToPreviousTab();
+        } else if (index != 0) {
+          _selectTab(0, rememberCurrent: false);
+        }
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Scaffold(
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+            body: IndexedStack(index: index, children: stackChildren),
+            bottomNavigationBar:
+                _isImmersiveMode ||
+                    _tabRouteDepths[index] > 1 ||
+                    _showApprovalWelcome ||
+                    (index != 0 && !_memberSessionRejected)
+                ? null
+                : Container(
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surface,
+                      border: Border(
+                        top: BorderSide(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                        ),
                       ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF1A2744).withValues(alpha: 0.1),
+                          blurRadius: 16,
+                          offset: const Offset(0, -2),
+                        ),
+                      ],
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF1A2744).withValues(alpha: 0.1),
-                        blurRadius: 16,
-                        offset: const Offset(0, -2),
-                      ),
-                    ],
-                  ),
-                  child: SafeArea(
-                    top: false,
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Row(
-                        children: [
-                          for (final item in labels.indexed)
-                            Expanded(
-                              child: InkWell(
-                                onTap: () => selectTab(item.$1),
-                                key: ValueKey('shell-tab-${item.$1}'),
-                                child: Semantics(
-                                  button: true,
-                                  label: item.$2,
-                                  child: SizedBox(
-                                    height: 58,
-                                    child: Stack(
-                                      alignment: Alignment.center,
-                                      children: [
-                                        if (index == item.$1)
-                                          const Positioned(
-                                            top: 0,
-                                            child: SizedBox(
-                                              width: 40,
-                                              height: 2.5,
-                                              child: ColoredBox(
-                                                color: Color(0xFFC9A84C),
+                    child: SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Row(
+                          children: [
+                            for (final item in labels.indexed)
+                              Expanded(
+                                child: InkWell(
+                                  onTap: () => selectTab(item.$1),
+                                  key: ValueKey('shell-tab-${item.$1}'),
+                                  child: Semantics(
+                                    button: true,
+                                    label: item.$2,
+                                    child: SizedBox(
+                                      height: 58,
+                                      child: Stack(
+                                        alignment: Alignment.center,
+                                        children: [
+                                          if (index == item.$1)
+                                            const Positioned(
+                                              top: 0,
+                                              child: SizedBox(
+                                                width: 40,
+                                                height: 2.5,
+                                                child: ColoredBox(
+                                                  color: Color(0xFFC9A84C),
+                                                ),
+                                              ),
+                                            ),
+                                          Align(
+                                            alignment: const Alignment(0, 0.52),
+                                            child: Text(
+                                              item.$2,
+                                              textAlign: TextAlign.center,
+                                              style: TextStyle(
+                                                color: index == item.$1
+                                                    ? const Color(0xFFC9A84C)
+                                                    : const Color(0xFF6E6E73),
+                                                fontSize: 12.5,
+                                                fontWeight: index == item.$1
+                                                    ? FontWeight.w700
+                                                    : FontWeight.w500,
                                               ),
                                             ),
                                           ),
-                                        Align(
-                                          alignment: const Alignment(0, 0.52),
-                                          child: Text(
-                                            item.$2,
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(
-                                              color: index == item.$1
-                                                  ? const Color(0xFFC9A84C)
-                                                  : const Color(0xFF6E6E73),
-                                              fontSize: 12.5,
-                                              fontWeight: index == item.$1
-                                                  ? FontWeight.w700
-                                                  : FontWeight.w500,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-        ),
-        if (_showApprovalWelcome)
-          Positioned.fill(child: _buildApprovalWelcome()),
-      ],
+          ),
+          if (_showApprovalWelcome)
+            Positioned.fill(child: _buildApprovalWelcome()),
+        ],
+      ),
     );
   }
 }
@@ -1717,6 +1995,72 @@ class _HomeCarouselSlide {
 
   final String type;
   final Map<String, dynamic>? announcement;
+}
+
+typedef _HomeCarouselVerse = ({
+  String text,
+  String reference,
+  String translation,
+});
+
+_HomeCarouselVerse _parseHomeCarouselVerse((String, String) input) {
+  var source = input.$1;
+  if (source.startsWith('\uFEFF')) source = source.substring(1);
+  final decoded = jsonDecode(source);
+  if (decoded is! Map || decoded['Testaments'] is! List) {
+    throw const FormatException('Le fichier biblique est invalide.');
+  }
+
+  final random = Random();
+  var verseCount = 0;
+  _HomeCarouselVerse? selectedVerse;
+  for (final testament in decoded['Testaments'] as List) {
+    if (testament is! Map || testament['Books'] is! List) {
+      throw const FormatException('La structure des testaments est invalide.');
+    }
+    for (final book in testament['Books'] as List) {
+      if (book is! Map ||
+          book['Text'] is! String ||
+          book['Chapters'] is! List) {
+        throw const FormatException('La structure d’un livre est invalide.');
+      }
+      final bookName = (book['Text'] as String).trim();
+      final chapters = book['Chapters'] as List;
+      for (
+        var chapterIndex = 0;
+        chapterIndex < chapters.length;
+        chapterIndex++
+      ) {
+        final chapter = chapters[chapterIndex];
+        if (chapter is! Map || chapter['Verses'] is! List) {
+          throw const FormatException(
+            'La structure d’un chapitre est invalide.',
+          );
+        }
+        final verses = chapter['Verses'] as List;
+        for (var verseIndex = 0; verseIndex < verses.length; verseIndex++) {
+          final verse = verses[verseIndex];
+          if (verse is! Map || verse['Text'] is! String) {
+            throw const FormatException(
+              'La structure d’un verset est invalide.',
+            );
+          }
+          final text = (verse['Text'] as String).trim();
+          if (text.isEmpty) continue;
+          verseCount++;
+          if (random.nextInt(verseCount) == 0) {
+            selectedVerse = (
+              text: text,
+              reference: '$bookName ${chapterIndex + 1}:${verseIndex + 1}',
+              translation: input.$2,
+            );
+          }
+        }
+      }
+    }
+  }
+  return selectedVerse ??
+      (throw const FormatException('Aucun verset biblique exploitable.'));
 }
 
 class _CarouselWritingText extends StatelessWidget {
@@ -1814,7 +2158,7 @@ class _DirectCountdownCardState extends State<DirectCountdownCard> {
           Expanded(
             child: Text(
               widget.liveActive ? 'Direct en cours' : 'Prochain direct dans',
-              style: const TextStyle(
+              style: TextStyle(
                 color: egcSoftWhite,
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
@@ -1845,6 +2189,12 @@ class HomeScreen extends StatefulWidget {
     ('Bible', Icons.menu_book, 'bible', 'bible-reading.jpg'),
     ('Événements', Icons.event, 'announcements', 'events-gathering.jpg'),
     ('Direct', Icons.live_tv, 'live', 'live-broadcast.jpg'),
+    (
+      'À l’écoute de la Parole',
+      Icons.headphones,
+      'listening-word',
+      'a-lecoute-de-la-parole-cover.jpg',
+    ),
     ('Formations', Icons.school, 'formations', 'formations-session.jpg'),
     ('Prière', Icons.favorite, 'prayer', 'prayer.jpg'),
     ('Nos églises', Icons.location_on, 'locations', 'church-building.jpg'),
@@ -1871,8 +2221,6 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   static const _maxCarouselSlides = 7;
   static const _dailyBibleReadKey = 'egc_daily_bible_read_date';
-  static const _joshuaVerse =
-      'Que ce livre de la loi ne s’éloigne point de ta bouche; médite-le jour et nuit, pour agir fidèlement selon tout ce qui y est écrit; car c’est alors que tu auras du succès dans tes entreprises, c’est alors que tu réussiras.';
 
   final PageController _carouselController = PageController();
   List<Map<String, dynamic>> _announcements = [];
@@ -1896,10 +2244,17 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _hasUnreadMailbox = false;
   bool _mailboxCheckInProgress = false;
   String _memberFirstName = '';
+  String? _homeCarouselVerseError;
+  _HomeCarouselVerse? _homeCarouselVerse;
+  bool _homeCarouselVerseLoading = false;
+  bool _homeCarouselVerseLoadScheduled = false;
+  int _homeCarouselVerseRevision = 0;
   Timer? _carouselTimer;
+  Timer? _homeCarouselVerseTimer;
   Timer? _directCountdownVisibilityTimer;
   Timer? _networkTimer;
   Timer? _contentRefreshTimer;
+  Timer? _announcementExpiryTimer;
 
   bool get _hasMemberAccess =>
       context
@@ -1936,6 +2291,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _HomeCarouselSlide(
           type: _memberApprovalPending ? 'member-pending' : 'visitor-welcome',
         ),
+        const _HomeCarouselSlide(type: 'bible-verse'),
       ];
     }
     final carouselAnnouncements = _announcements
@@ -1961,10 +2317,7 @@ class _HomeScreenState extends State<HomeScreen> {
           DateTime.now().hour >= 7 &&
           !_hasReadBibleToday)
         const _HomeCarouselSlide(type: 'bible-reminder'),
-      if (_dailyReadStatusLoaded &&
-          DateTime.now().hour >= 7 &&
-          !_hasReadBibleToday)
-        const _HomeCarouselSlide(type: 'bible-verse'),
+      const _HomeCarouselSlide(type: 'bible-verse'),
       if (_networkReady && !_isOnline)
         const _HomeCarouselSlide(type: 'offline'),
       if (_isOnline && _liveActive) const _HomeCarouselSlide(type: 'live'),
@@ -2008,6 +2361,10 @@ class _HomeScreenState extends State<HomeScreen> {
       unawaited(_loadAnnouncements());
       unawaited(_loadLiveStatus());
     });
+    _announcementExpiryTimer = Timer.periodic(
+      const Duration(seconds: 15),
+      (_) => unawaited(_pruneExpiredAnnouncements()),
+    );
     _carouselTimer = Timer.periodic(const Duration(seconds: 7), (_) {
       final slides = _carouselSlides;
       if (slides.length < 2 || !_carouselController.hasClients) return;
@@ -2056,11 +2413,79 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _carouselTimer?.cancel();
+    _homeCarouselVerseTimer?.cancel();
     _directCountdownVisibilityTimer?.cancel();
     _networkTimer?.cancel();
     _contentRefreshTimer?.cancel();
+    _announcementExpiryTimer?.cancel();
     _carouselController.dispose();
     super.dispose();
+  }
+
+  Future<void> _refreshHomeCarouselVerse() async {
+    if (_homeCarouselVerseLoading) return;
+    _homeCarouselVerseLoading = true;
+    _homeCarouselVerseTimer ??= Timer.periodic(
+      const Duration(minutes: 2),
+      (_) => unawaited(_refreshHomeCarouselVerse()),
+    );
+    final translation =
+        _bibleTranslations[Random().nextInt(_bibleTranslations.length)];
+    try {
+      final source = await rootBundle.loadString(translation.$3);
+      final verse = await compute(_parseHomeCarouselVerse, (
+        source,
+        translation.$2,
+      ));
+      if (!mounted) return;
+      setState(() {
+        _homeCarouselVerse = verse;
+        _homeCarouselVerseError = null;
+        _homeCarouselVerseRevision++;
+      });
+    } on FlutterError catch (error, stackTrace) {
+      _reportHomeCarouselVerseError(error, stackTrace);
+    } on Exception catch (error, stackTrace) {
+      _reportHomeCarouselVerseError(error, stackTrace);
+    } finally {
+      _homeCarouselVerseLoading = false;
+    }
+  }
+
+  void _loadHomeCarouselVerseWhenNeeded() {
+    if (_homeCarouselVerse != null ||
+        _homeCarouselVerseError != null ||
+        _homeCarouselVerseLoading ||
+        _homeCarouselVerseLoadScheduled) {
+      return;
+    }
+    _homeCarouselVerseLoadScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _homeCarouselVerseLoadScheduled = false;
+      if (!mounted ||
+          _homeCarouselVerse != null ||
+          _homeCarouselVerseError != null ||
+          _homeCarouselVerseLoading) {
+        return;
+      }
+      unawaited(_refreshHomeCarouselVerse());
+    });
+  }
+
+  void _reportHomeCarouselVerseError(Object error, StackTrace stackTrace) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stackTrace,
+        library: 'home carousel',
+        context: ErrorDescription('while loading a random Bible verse'),
+      ),
+    );
+    if (!mounted) return;
+    setState(() {
+      _homeCarouselVerseError =
+          'Impossible de charger un verset biblique. Réessaie plus tard.';
+    });
   }
 
   String _localDateKey() {
@@ -2272,7 +2697,11 @@ class _HomeScreenState extends State<HomeScreen> {
     final cached = prefs.getString('egc_cached_announcements');
     if (cached != null) {
       try {
-        final items = _decodeAnnouncements(jsonDecode(cached));
+        final decoded = _decodeAnnouncements(jsonDecode(cached));
+        final items = filterUnexpiredAnnouncements(decoded);
+        if (items.length != decoded.length) {
+          await prefs.setString('egc_cached_announcements', jsonEncode(items));
+        }
         if (mounted) {
           setState(() {
             _announcements = items;
@@ -2294,7 +2723,9 @@ class _HomeScreenState extends State<HomeScreen> {
           'Chargement impossible (HTTP ${response.statusCode}).',
         );
       }
-      final items = _decodeAnnouncements(jsonDecode(response.body));
+      final items = filterUnexpiredAnnouncements(
+        _decodeAnnouncements(jsonDecode(response.body)),
+      );
       await prefs.setString('egc_cached_announcements', jsonEncode(items));
       if (!mounted) return;
       setState(() {
@@ -2315,6 +2746,19 @@ class _HomeScreenState extends State<HomeScreen> {
         'Impossible de charger les annonces de l’accueil : $error\n$stackTrace',
       );
     }
+  }
+
+  Future<void> _pruneExpiredAnnouncements() async {
+    final active = filterUnexpiredAnnouncements(_announcements);
+    if (active.length == _announcements.length) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('egc_cached_announcements', jsonEncode(active));
+    if (!mounted) return;
+    setState(() {
+      _announcements = active;
+      if (_carouselIndex >= _carouselSlides.length) _carouselIndex = 0;
+    });
+    _clampCarouselPage();
   }
 
   List<Map<String, dynamic>> _decodeAnnouncements(Object? value) {
@@ -2379,7 +2823,8 @@ class _HomeScreenState extends State<HomeScreen> {
     if (shell != null &&
         !shell._memberSessionActive &&
         feature != 'bible' &&
-        feature != 'bible-reader') {
+        feature != 'bible-reader' &&
+        feature != 'listening-word') {
       unawaited(shell._openMemberAuth());
       return;
     }
@@ -2989,36 +3434,56 @@ class _HomeScreenState extends State<HomeScreen> {
     ),
   );
 
-  Widget _buildBibleVerseSlide() => Padding(
-    padding: const EdgeInsets.fromLTRB(18, 72, 18, 38),
-    child: Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'JOSUÉ 1:8',
-          style: TextStyle(
-            color: Color(0xFFF0D68E),
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 0.6,
+  Widget _buildBibleVerseSlide() {
+    _loadHomeCarouselVerseWhenNeeded();
+    final verse = _homeCarouselVerse;
+    final error = _homeCarouselVerseError;
+    return Padding(
+      key: ValueKey('home-carousel-bible-verse-$_homeCarouselVerseRevision'),
+      padding: const EdgeInsets.fromLTRB(18, 72, 18, 38),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            verse?.reference ?? (error == null ? 'VERSET DU JOUR' : 'BIBLE'),
+            key: const ValueKey('home-carousel-verse-reference'),
+            style: const TextStyle(
+              color: Color(0xFFF0D68E),
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.6,
+            ),
           ),
-        ),
-        const SizedBox(height: 10),
-        const _CarouselWritingText(
-          _joshuaVerse,
-          maxLines: 7,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: Color(0xF2FFFFFF),
-            fontSize: 20,
-            fontWeight: FontWeight.w500,
-            height: 1.15,
+          const SizedBox(height: 10),
+          _CarouselWritingText(
+            verse?.text ?? error ?? 'Chargement d’un verset biblique…',
+            key: const ValueKey('home-carousel-verse-text'),
+            maxLines: 7,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Color(0xF2FFFFFF),
+              fontSize: 20,
+              fontWeight: FontWeight.w500,
+              height: 1.15,
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+          if (verse != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              verse.translation,
+              key: const ValueKey('home-carousel-verse-translation'),
+              style: const TextStyle(
+                color: Color(0xFFF0D68E),
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 
   Widget _buildOfflineSlide() => Padding(
     padding: const EdgeInsets.fromLTRB(18, 72, 18, 38),
@@ -4074,13 +4539,16 @@ class _HomeDelayedEntrance extends StatelessWidget {
 }
 
 class AnnouncementsScreen extends StatefulWidget {
-  const AnnouncementsScreen({super.key});
+  const AnnouncementsScreen({super.key, this.loadEvents});
+
+  final Future<List<Map<String, dynamic>>> Function()? loadEvents;
 
   @override
   State<AnnouncementsScreen> createState() => _AnnouncementsScreenState();
 }
 
-class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
+class _AnnouncementsScreenState extends State<AnnouncementsScreen>
+    with WidgetsBindingObserver {
   static const _categories = <(String, String, IconData)>[
     ('tous', 'Tous', Icons.grid_view_rounded),
     ('Culte', 'Culte', Icons.church_outlined),
@@ -4096,15 +4564,37 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
   final _eventsScrollController = ScrollController();
   final _upcomingSectionKey = GlobalKey();
   String category = 'tous';
+  Timer? _expirationRefreshTimer;
+  Timer? _contentRefreshTimer;
 
   @override
   void initState() {
     super.initState();
-    future = _load();
+    WidgetsBinding.instance.addObserver(this);
+    _expirationRefreshTimer = Timer.periodic(
+      const Duration(seconds: 15),
+      (_) => unawaited(_pruneExpiredAnnouncements()),
+    );
+    _contentRefreshTimer = Timer.periodic(
+      const Duration(minutes: 5),
+      (_) => _refreshEvents(),
+    );
+    future = _loadEvents();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_pruneExpiredAnnouncements());
+      _refreshEvents();
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _expirationRefreshTimer?.cancel();
+    _contentRefreshTimer?.cancel();
     search.dispose();
     _eventsScrollController.dispose();
     super.dispose();
@@ -4119,17 +4609,54 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
       if (response.statusCode != 200) {
         throw Exception('Chargement impossible (HTTP ${response.statusCode}).');
       }
-      final items = (jsonDecode(response.body) as List)
+      final decoded = (jsonDecode(response.body) as List)
           .cast<Map<String, dynamic>>();
+      final items = filterUnexpiredAnnouncements(decoded);
       await prefs.setString('egc_cached_announcements', jsonEncode(items));
       return items;
     } catch (error) {
       final cached = prefs.getString('egc_cached_announcements');
       if (cached != null) {
-        return (jsonDecode(cached) as List).cast<Map<String, dynamic>>();
+        final decoded = (jsonDecode(cached) as List)
+            .cast<Map<String, dynamic>>();
+        final items = filterUnexpiredAnnouncements(decoded);
+        if (items.length != decoded.length) {
+          await prefs.setString('egc_cached_announcements', jsonEncode(items));
+        }
+        return items;
       }
       rethrow;
     }
+  }
+
+  Future<void> _pruneExpiredAnnouncements() async {
+    final prefs = await SharedPreferences.getInstance();
+    final cached = prefs.getString('egc_cached_announcements');
+    if (cached == null) {
+      if (mounted) setState(() {});
+      return;
+    }
+    try {
+      final decoded = (jsonDecode(cached) as List).cast<Map<String, dynamic>>();
+      final active = filterUnexpiredAnnouncements(decoded);
+      if (active.length != decoded.length) {
+        await prefs.setString('egc_cached_announcements', jsonEncode(active));
+      }
+      if (mounted) setState(() {});
+    } on FormatException catch (error) {
+      debugPrint('Le cache des annonces est invalide : $error');
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _loadEvents() =>
+      widget.loadEvents?.call() ?? _load();
+
+  void _refreshEvents() {
+    if (!mounted) return;
+    final events = _loadEvents();
+    setState(() {
+      future = events;
+    });
   }
 
   void _showDetails(Map<String, dynamic> item) {
@@ -4147,6 +4674,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
       context: context,
       barrierColor: const Color(0xA6081122),
       builder: (context) {
+        final colors = Theme.of(context).colorScheme;
         final width = min(MediaQuery.sizeOf(context).width - 40, 480.0);
         final height = min(MediaQuery.sizeOf(context).height * 0.92, 720.0);
         return Dialog(
@@ -4228,8 +4756,8 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                       children: [
                         Text(
                           title,
-                          style: const TextStyle(
-                            color: Color(0xFF17233B),
+                          style: TextStyle(
+                            color: colors.onSurface,
                             fontSize: 23,
                             fontWeight: FontWeight.w800,
                           ),
@@ -4238,8 +4766,8 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                         Text(
                           (item['contenu'] ?? item['description'] ?? '')
                               .toString(),
-                          style: const TextStyle(
-                            color: Color(0xFF737E90),
+                          style: TextStyle(
+                            color: colors.onSurfaceVariant,
                             fontSize: 13,
                             height: 1.5,
                           ),
@@ -4251,7 +4779,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                             margin: const EdgeInsets.only(bottom: 12),
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: const Color(0x14173B70),
+                              color: colors.surfaceContainerHigh,
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Row(
@@ -4267,18 +4795,18 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      const Text(
+                                      Text(
                                         'ORATEUR',
                                         style: TextStyle(
-                                          color: Color(0xFF423BD1),
+                                          color: colors.primary,
                                           fontSize: 10,
                                           letterSpacing: 0.8,
                                         ),
                                       ),
                                       Text(
                                         speaker,
-                                        style: const TextStyle(
-                                          color: Color(0xFF173B70),
+                                        style: TextStyle(
+                                          color: colors.onSurface,
                                           fontWeight: FontWeight.w700,
                                         ),
                                       ),
@@ -4293,6 +4821,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                           children: [
                             Expanded(
                               child: _eventInfo(
+                                context,
                                 'Date',
                                 item['date'] ??
                                     item['dateEvent'] ??
@@ -4302,6 +4831,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                             const SizedBox(width: 12),
                             Expanded(
                               child: _eventInfo(
+                                context,
                                 'Lieu',
                                 item['lieu'] ?? 'À confirmer',
                               ),
@@ -4310,6 +4840,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                         ),
                         const SizedBox(height: 12),
                         _eventInfo(
+                          context,
                           'Fréquence',
                           item['heure'] ?? item['freq'] ?? 'À confirmer',
                           gold: true,
@@ -4328,6 +4859,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Événements')),
       body: FutureBuilder<List<Map<String, dynamic>>>(
@@ -4350,7 +4882,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
               ),
             );
           }
-          final all = snapshot.data ?? [];
+          final all = filterUnexpiredAnnouncements(snapshot.data ?? []);
           final term = search.text.trim().toLowerCase();
           final items = all.where((event) {
             final eventCategory =
@@ -4393,8 +4925,8 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                     children: [
                       Text(
                         kicker,
-                        style: const TextStyle(
-                          color: Color(0xFF8A94A5),
+                        style: TextStyle(
+                          color: colors.onSurfaceVariant,
                           fontSize: 9,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 1.2,
@@ -4403,8 +4935,8 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                       const SizedBox(height: 3),
                       Text(
                         title,
-                        style: const TextStyle(
-                          color: Color(0xFF182B49),
+                        style: TextStyle(
+                          color: colors.onSurface,
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
                           letterSpacing: -0.5,
@@ -4420,8 +4952,8 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                       padding: const EdgeInsets.only(left: 8, top: 8),
                       child: Text(
                         action,
-                        style: const TextStyle(
-                          color: Color(0xFF5146E5),
+                        style: TextStyle(
+                          color: colors.primary,
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                         ),
@@ -4433,14 +4965,14 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                     width: 28,
                     height: 28,
                     alignment: Alignment.center,
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: Color(0xFFEEEEFE),
+                      color: colors.primaryContainer,
                     ),
                     child: Text(
                       '$count',
-                      style: const TextStyle(
-                        color: Color(0xFF5146E5),
+                      style: TextStyle(
+                        color: colors.onPrimaryContainer,
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
                       ),
@@ -4471,11 +5003,11 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
             return SizedBox(
               width: cardWidth,
               child: Material(
-                color: Colors.white,
+                color: colors.surface,
                 clipBehavior: Clip.antiAlias,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(20),
-                  side: const BorderSide(color: Color(0xFFE7EAF0)),
+                  side: BorderSide(color: colors.outlineVariant),
                 ),
                 child: InkWell(
                   onTap: () => _showDetails(item),
@@ -4511,8 +5043,8 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                                           item['dateEvent'] ??
                                           'Date à confirmer')
                                       .toString(),
-                                  style: const TextStyle(
-                                    color: Color(0xFF7D8798),
+                                  style: TextStyle(
+                                    color: colors.onSurfaceVariant,
                                     fontSize: 9,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -4520,8 +5052,8 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                                 if ((item['lieu'] ?? '').toString().isNotEmpty)
                                   Text(
                                     '· ${item['lieu']}',
-                                    style: const TextStyle(
-                                      color: Color(0xFF7D8798),
+                                    style: TextStyle(
+                                      color: colors.onSurfaceVariant,
                                       fontSize: 9,
                                       fontWeight: FontWeight.w600,
                                     ),
@@ -4533,8 +5065,8 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                               title,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Color(0xFF17233B),
+                              style: TextStyle(
+                                color: colors.onSurface,
                                 fontSize: 24,
                                 height: 1.1,
                                 fontWeight: FontWeight.w600,
@@ -4545,8 +5077,8 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                               description,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Color(0xFF737E90),
+                              style: TextStyle(
+                                color: colors.onSurfaceVariant,
                                 fontSize: 18,
                                 height: 1.12,
                               ),
@@ -4575,8 +5107,8 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                                       'Orateur · $speaker',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: Color(0xFF0284C7),
+                                      style: TextStyle(
+                                        color: colors.primary,
                                         fontSize: 17,
                                         fontWeight: FontWeight.w500,
                                       ),
@@ -4750,7 +5282,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
           }
 
           return RefreshIndicator(
-            onRefresh: () async => setState(() => future = _load()),
+            onRefresh: () async => setState(() => future = _loadEvents()),
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
               children: [
@@ -4774,13 +5306,13 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    const Column(
+                    Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'ÉVÉNEMENTS',
                           style: TextStyle(
-                            color: Color(0xFF8A94A5),
+                            color: colors.onSurfaceVariant,
                             fontSize: 9,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 1.2,
@@ -4790,7 +5322,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                         Text(
                           'Église Glorieuse du Christ',
                           style: TextStyle(
-                            color: Color(0xFF17233B),
+                            color: colors.onSurface,
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
                           ),
@@ -4800,10 +5332,10 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                   ],
                 ),
                 const SizedBox(height: 22),
-                const Text(
+                Text(
                   'Découvrez nos événements',
                   style: TextStyle(
-                    color: Color(0xFF142A4A),
+                    color: colors.onSurface,
                     fontSize: 28,
                     height: 1.08,
                     fontWeight: FontWeight.w800,
@@ -4811,16 +5343,22 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                   ),
                 ),
                 const SizedBox(height: 5),
-                const Text(
+                Text(
                   'Retrouvez les rendez-vous et les temps forts de l’Église.',
-                  style: TextStyle(color: Color(0xFF778194), fontSize: 13),
+                  style: TextStyle(
+                    color: colors.onSurfaceVariant,
+                    fontSize: 13,
+                  ),
                 ),
                 const SizedBox(height: 16),
                 TextField(
                   controller: search,
                   onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search, color: Color(0xFF828DA0)),
+                  decoration: InputDecoration(
+                    prefixIcon: Icon(
+                      Icons.search,
+                      color: colors.onSurfaceVariant,
+                    ),
                     hintText: 'Rechercher un événement',
                     contentPadding: EdgeInsets.symmetric(vertical: 12),
                   ),
@@ -4866,13 +5404,11 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                           decoration: BoxDecoration(
                             border: Border.all(
                               color: selected
-                                  ? const Color(0xFF5146E5)
-                                  : const Color(0xFFE5E9F0),
+                                  ? colors.primary
+                                  : colors.outlineVariant,
                             ),
                             borderRadius: BorderRadius.circular(99),
-                            color: selected
-                                ? const Color(0xFF5146E5)
-                                : Colors.white,
+                            color: selected ? colors.primary : colors.surface,
                             boxShadow: selected
                                 ? const [
                                     BoxShadow(
@@ -4890,16 +5426,16 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                                 item.$3,
                                 size: 15,
                                 color: selected
-                                    ? Colors.white
-                                    : const Color(0xFF596579),
+                                    ? colors.onPrimary
+                                    : colors.onSurfaceVariant,
                               ),
                               const SizedBox(width: 6),
                               Text(
                                 item.$2,
                                 style: TextStyle(
                                   color: selected
-                                      ? Colors.white
-                                      : const Color(0xFF596579),
+                                      ? colors.onPrimary
+                                      : colors.onSurfaceVariant,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -4926,10 +5462,10 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                     alignment: Alignment.center,
                     padding: const EdgeInsets.all(24),
                     decoration: BoxDecoration(
-                      border: Border.all(color: const Color(0xFFD7DCE6)),
+                      border: Border.all(color: colors.outlineVariant),
                       borderRadius: BorderRadius.circular(20),
                     ),
-                    child: const Column(
+                    child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(
@@ -4942,7 +5478,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                           'Aucun événement ne correspond à votre recherche.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: Color(0xFF738095),
+                            color: colors.onSurfaceVariant,
                             fontSize: 13,
                           ),
                         ),
@@ -5022,6 +5558,62 @@ class LiveResolutionSelector extends StatelessWidget {
             .toList(),
         onChanged: (resolution) {
           if (resolution != null) onChanged(resolution);
+        },
+      ),
+    );
+  }
+}
+
+const _youtubeQualityOptions = <String, String>{
+  'Auto': 'default',
+  '360p': 'small',
+  '480p': 'medium',
+  '720p': 'hd720',
+  '1080p': 'hd1080',
+};
+
+class YoutubeQualitySelector extends StatelessWidget {
+  const YoutubeQualitySelector({
+    required this.value,
+    required this.onChanged,
+    this.dark = false,
+    super.key,
+  });
+
+  final String value;
+  final ValueChanged<String> onChanged;
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) {
+    final foreground = dark
+        ? egcSoftWhite
+        : Theme.of(context).colorScheme.onSurface;
+    return DropdownButtonHideUnderline(
+      child: DropdownButton<String>(
+        key: const ValueKey('youtube-quality-selector'),
+        value: _youtubeQualityOptions.containsKey(value) ? value : 'Auto',
+        dropdownColor: dark
+            ? const Color(0xFF202124)
+            : Theme.of(context).colorScheme.surface,
+        style: TextStyle(color: foreground, fontWeight: FontWeight.w700),
+        iconEnabledColor: foreground,
+        items: _youtubeQualityOptions.keys
+            .map(
+              (quality) => DropdownMenuItem(
+                value: quality,
+                child: Text(
+                  quality,
+                  style: TextStyle(
+                    color: foreground,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            )
+            .toList(),
+        onChanged: (quality) {
+          if (quality != null) onChanged(quality);
         },
       ),
     );
@@ -5950,13 +6542,6 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> {
   static const _completedChaptersKey = _completedBibleChaptersPrefsKey;
   static const _translationPreferenceKey = 'egc_bible_translation';
   static const _defaultTranslationId = 'LSG1910';
-  static const _translations = <(String, String, String)>[
-    ('LSG1910', 'Louis Segond 1910', 'assets/bible.json'),
-    ('S21', 'Segond 21', 'assets/bible-segond-21.json'),
-    ('FRC97', 'Français courant 1997', 'assets/images/bible-fr.json'),
-    ('SEMEUR2000', 'Bible du Semeur 2000', 'assets/bible-semeur-2000.json'),
-  ];
-
   int? selectedTestament;
   int? selectedBookIndex;
   int? selectedChapterIndex;
@@ -5971,36 +6556,59 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> {
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _pageScrollController = ScrollController();
   Timer? _searchDebounce;
+  Timer? _introCarouselTimer;
+  int _introCarouselIndex = 0;
   late Future<Map<String, dynamic>> bible;
 
   @override
   void initState() {
     super.initState();
     bible = _readBible();
+    _introCarouselTimer = Timer.periodic(const Duration(seconds: 7), (_) {
+      if (!mounted ||
+          selectedTestament != null ||
+          selectedBookIndex != null ||
+          selectedChapterIndex != null ||
+          MediaQuery.disableAnimationsOf(context) ||
+          !_EgcAppSettingsScope.of(context).carouselTextAnimationEnabled) {
+        return;
+      }
+      setState(() {
+        _introCarouselIndex = (_introCarouselIndex + 1) % 3;
+      });
+    });
   }
 
   @override
   void dispose() {
     _searchDebounce?.cancel();
+    _introCarouselTimer?.cancel();
     _searchController.dispose();
     _pageScrollController.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<Map<String, dynamic>>(
-    future: bible,
-    builder: (context, snapshot) => Scaffold(
-      appBar: const EgcAppBar(),
-      body: snapshot.hasError
-          ? const Center(
-              child: Text('Impossible de charger la Bible hors ligne.'),
-            )
-          : !snapshot.hasData
-          ? const Center(child: CircularProgressIndicator())
-          : _buildBiblePage(context, snapshot.data!),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final isIntro =
+        selectedTestament == null &&
+        selectedBookIndex == null &&
+        selectedChapterIndex == null;
+    return FutureBuilder<Map<String, dynamic>>(
+      future: bible,
+      builder: (context, snapshot) => Scaffold(
+        extendBodyBehindAppBar: isIntro,
+        appBar: EgcAppBar(transparent: isIntro),
+        body: snapshot.hasError
+            ? const Center(
+                child: Text('Impossible de charger la Bible hors ligne.'),
+              )
+            : !snapshot.hasData
+            ? const Center(child: CircularProgressIndicator())
+            : _buildBiblePage(context, snapshot.data!),
+      ),
+    );
+  }
 
   Widget _buildBiblePage(BuildContext context, Map<String, dynamic> bibleData) {
     final books = (bibleData['Testaments'] as List)
@@ -6020,6 +6628,7 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> {
         selectedChapterIndex == null;
 
     return DecoratedBox(
+      key: const ValueKey('bible-reader-background'),
       decoration: BoxDecoration(
         color: Theme.of(context).scaffoldBackgroundColor,
       ),
@@ -6046,38 +6655,45 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> {
             },
             child: ListView(
               controller: _pageScrollController,
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 36),
+              padding: EdgeInsets.zero,
               children: [
-                if (isIntro) ...[
-                  _buildWelcome(),
-                  const SizedBox(height: 18),
-                  _buildTranslationSelector(),
-                  const SizedBox(height: 18),
-                  _buildProgressCard(
-                    progress,
-                    completedChapters.length,
-                    totalChapters,
+                if (isIntro)
+                  _buildBibleIntroCarousel(
+                    completed: completedChapters.length,
+                    total: totalChapters,
+                    progress: progress,
                   ),
-                  const SizedBox(height: 18),
-                  _buildTabs(),
-                  const SizedBox(height: 16),
-                  if (!showingFavorites) ...[
-                    _buildSearch(books),
-                    const SizedBox(height: 18),
-                  ],
-                ],
-                if (isIntro && showingFavorites)
-                  _buildFavorites(books)
-                else if (searchTerm.trim().length >= 2)
-                  _buildSearchResults(books)
-                else if (selectedTestament == null)
-                  _buildTestamentPicker()
-                else if (selectedBookIndex == null)
-                  _buildBookPicker(books)
-                else if (selectedChapterIndex == null)
-                  _buildChapterPicker(books)
-                else
-                  _buildChapter(books),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(20, isIntro ? 18 : 20, 20, 36),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isIntro) ...[
+                        _buildTranslationSelector(),
+                        const SizedBox(height: 18),
+                        _buildTabs(),
+                        const SizedBox(height: 16),
+                        if (!showingFavorites) ...[
+                          _buildSearch(books),
+                          const SizedBox(height: 18),
+                        ],
+                      ],
+                      if (isIntro && showingFavorites)
+                        _buildFavorites(books)
+                      else if (searchTerm.trim().length >= 2)
+                        _buildSearchResults(books)
+                      else if (selectedTestament == null)
+                        _buildTestamentPicker()
+                      else if (selectedBookIndex == null)
+                        _buildBookPicker(books)
+                      else if (selectedChapterIndex == null)
+                        _buildChapterPicker(books)
+                      else
+                        _buildChapter(books),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
@@ -6086,42 +6702,219 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> {
     );
   }
 
-  Widget _buildWelcome() => const Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        'VOTRE RENDEZ-VOUS AVEC LA PAROLE',
-        style: TextStyle(
-          color: egcBlue,
-          fontSize: 10,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 1.3,
+  Widget _buildBibleIntroCarousel({
+    required int completed,
+    required int total,
+    required double progress,
+  }) {
+    final theme = Theme.of(context);
+    final settings = _EgcAppSettingsScope.of(context);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final appBarHeight =
+        EgcAppBar().preferredSize.height + MediaQuery.paddingOf(context).top;
+    final slideLabels = [
+      'Versions de la Bible',
+      'Verset du jour',
+      'Statistiques de lecture',
+    ];
+
+    return Container(
+      key: const ValueKey('bible-intro-carousel'),
+      width: double.infinity,
+      constraints: BoxConstraints(minHeight: 300 + appBarHeight),
+      padding: EdgeInsets.fromLTRB(22, 18 + appBarHeight, 22, 14),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF102A50), Color(0xFF1D4B82)],
         ),
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
       ),
-      SizedBox(height: 8),
-      Text(
-        'La Sainte Bible',
-        style: TextStyle(
-          color: egcDeepBlue,
-          fontSize: 27,
-          fontWeight: FontWeight.w800,
-          letterSpacing: -0.5,
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.menu_book_outlined,
+                  color: Colors.white,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Text(
+                  'LA PAROLE AU QUOTIDIEN',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: const Color(0xFFD8E5F6),
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.1,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          AnimatedSwitcher(
+            duration: settings.carouselTextAnimationEnabled && !reduceMotion
+                ? const Duration(milliseconds: 500)
+                : Duration.zero,
+            transitionBuilder: (child, animation) {
+              final slide = animation.drive(
+                Tween<Offset>(begin: const Offset(0, 0.08), end: Offset.zero),
+              );
+              return FadeTransition(
+                opacity: animation,
+                child: SlideTransition(position: slide, child: child),
+              );
+            },
+            child: KeyedSubtree(
+              key: ValueKey('bible-intro-slide-$_introCarouselIndex'),
+              child: _buildBibleIntroSlide(
+                theme,
+                completed: completed,
+                total: total,
+                progress: progress,
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(slideLabels.length, (index) {
+              final selected = index == _introCarouselIndex;
+              return IconButton(
+                key: ValueKey('bible-intro-slide-indicator-$index'),
+                tooltip: slideLabels[index],
+                onPressed: () {
+                  setState(() => _introCarouselIndex = index);
+                },
+                icon: Icon(
+                  selected ? Icons.circle : Icons.circle_outlined,
+                  size: 9,
+                  color: selected ? Colors.white : const Color(0xFFD8E5F6),
+                ),
+              );
+            }),
+          ),
+        ],
       ),
-      SizedBox(height: 3),
-      Text(
-        'Un pas après l’autre, grandissez dans la Parole.',
-        style: TextStyle(color: Color(0xFF778397), fontSize: 13),
-      ),
-    ],
-  );
+    );
+  }
+
+  Widget _buildBibleIntroSlide(
+    ThemeData theme, {
+    required int completed,
+    required int total,
+    required double progress,
+  }) {
+    final headingStyle = theme.textTheme.headlineSmall?.copyWith(
+      color: Colors.white,
+      fontWeight: FontWeight.w800,
+    );
+    final bodyStyle = theme.textTheme.bodyMedium?.copyWith(
+      color: const Color(0xFFD8E5F6),
+    );
+
+    switch (_introCarouselIndex) {
+      case 0:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('La Sainte Bible', style: headingStyle),
+            const SizedBox(height: 6),
+            Text(
+              'L’application EGC met à votre disposition 4 versions de la Bible.',
+              style: bodyStyle,
+            ),
+            const SizedBox(height: 13),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _bibleTranslations.map((translation) {
+                return Container(
+                  key: ValueKey('bible-intro-translation-${translation.$1}'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.18),
+                    ),
+                  ),
+                  child: Text(
+                    translation.$2,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
+        );
+      case 1:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '« Ta parole est une lampe à mes pieds, et une lumière sur mon sentier. »',
+              style: headingStyle,
+            ),
+            const SizedBox(height: 12),
+            Text('Psaume 119:105', style: bodyStyle),
+          ],
+        );
+      default:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Votre lecture biblique', style: bodyStyle),
+            const SizedBox(height: 6),
+            Text(
+              '$completed sur $total chapitres terminés',
+              key: const ValueKey('bible-intro-completed-chapters'),
+              style: headingStyle,
+            ),
+            const SizedBox(height: 14),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 8,
+                backgroundColor: const Color(0xFF55708F),
+                color: const Color(0xFFB7C9E6),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${(progress * 100).round()}% de la Bible lue',
+              style: bodyStyle,
+            ),
+          ],
+        );
+    }
+  }
 
   Widget _buildTranslationSelector() => DropdownButtonFormField<String>(
     key: const ValueKey('bible-translation-selector'),
     initialValue: selectedTranslationId,
     isExpanded: true,
     decoration: const InputDecoration(labelText: 'Version de la Bible'),
-    items: _translations
+    items: _bibleTranslations
         .map(
           (translation) => DropdownMenuItem(
             value: translation.$1,
@@ -6136,117 +6929,40 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> {
     },
   );
 
-  Widget _buildProgressCard(double progress, int completed, int total) =>
-      Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF102A50), Color(0xFF1D4B82)],
+  Widget _buildTabs() {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      key: const ValueKey('bible-reader-tabs-container'),
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _readerTab(
+              key: const ValueKey('bible-main-tab'),
+              label: 'Sainte Bible',
+              icon: Icons.menu_book_outlined,
+              selected: !showingFavorites,
+              onTap: () => setState(() => showingFavorites = false),
+            ),
           ),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x24102A50),
-              blurRadius: 18,
-              offset: Offset(0, 8),
+          Expanded(
+            child: _readerTab(
+              key: const ValueKey('bible-favorites-tab'),
+              label: 'Mes Favoris (${favorites.length})',
+              icon: Icons.favorite,
+              selected: showingFavorites,
+              onTap: () => setState(() => showingFavorites = true),
             ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'VOTRE PARCOURS',
-                        style: TextStyle(
-                          color: Color(0xFFD8E5F6),
-                          fontSize: 9,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.2,
-                        ),
-                      ),
-                      SizedBox(height: 7),
-                      Text(
-                        'Lire toute la Bible',
-                        style: TextStyle(
-                          color: egcSoftWhite,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Text(
-                  '${(progress * 100).round()}%',
-                  style: const TextStyle(
-                    color: egcSoftWhite,
-                    fontSize: 26,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(99),
-              child: LinearProgressIndicator(
-                value: progress,
-                minHeight: 7,
-                backgroundColor: const Color(0xFF55708F),
-                color: const Color(0xFFB7C9E6),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              '$completed sur $total chapitres terminés',
-              style: const TextStyle(
-                color: Color(0xFFD8E5F6),
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      );
-
-  Widget _buildTabs() => Container(
-    padding: const EdgeInsets.all(4),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: const Color(0xFFE5ECF8)),
-    ),
-    child: Row(
-      children: [
-        Expanded(
-          child: _readerTab(
-            key: const ValueKey('bible-main-tab'),
-            label: 'Sainte Bible',
-            icon: Icons.menu_book_outlined,
-            selected: !showingFavorites,
-            onTap: () => setState(() => showingFavorites = false),
           ),
-        ),
-        Expanded(
-          child: _readerTab(
-            key: const ValueKey('bible-favorites-tab'),
-            label: 'Mes Favoris (${favorites.length})',
-            icon: Icons.favorite,
-            selected: showingFavorites,
-            onTap: () => setState(() => showingFavorites = true),
-          ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 
   Widget _readerTab({
     required Key key,
@@ -6267,8 +6983,12 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> {
     style: TextButton.styleFrom(
       minimumSize: const Size.fromHeight(44),
       padding: const EdgeInsets.symmetric(horizontal: 6),
-      backgroundColor: selected ? egcDeepBlue : Colors.transparent,
-      foregroundColor: selected ? Colors.white : const Color(0xFF68778D),
+      backgroundColor: selected
+          ? Theme.of(context).colorScheme.primary
+          : Colors.transparent,
+      foregroundColor: selected
+          ? Theme.of(context).colorScheme.onPrimary
+          : Theme.of(context).colorScheme.onSurfaceVariant,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
   );
@@ -6276,10 +6996,10 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> {
   Widget _buildSearch(List<Map<String, dynamic>> books) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const Text(
+      Text(
         'Rechercher un verset par mot-clé',
         style: TextStyle(
-          color: egcDeepBlue,
+          color: Theme.of(context).colorScheme.onSurface,
           fontSize: 12,
           fontWeight: FontWeight.w700,
         ),
@@ -6390,12 +7110,15 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> {
       );
     }
     if (searchResults.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 18),
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 18),
         child: Text(
           'Aucun verset trouvé. Essaie un autre mot-clé.',
           textAlign: TextAlign.center,
-          style: TextStyle(color: Color(0xFF778397), fontSize: 13),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 13,
+          ),
         ),
       );
     }
@@ -6439,8 +7162,8 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> {
                   Text(
                     '${books[result.bookIndex]['Text']} '
                     '${result.chapterIndex + 1}:${result.verseIndex + 1}',
-                    style: const TextStyle(
-                      color: egcBlue,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.primary,
                       fontSize: 12,
                       fontWeight: FontWeight.w800,
                     ),
@@ -6448,8 +7171,8 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> {
                   const SizedBox(height: 5),
                   Text(
                     result.verse['Text']?.toString() ?? '',
-                    style: const TextStyle(
-                      color: Color(0xFF34445D),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
                       fontSize: 13,
                       height: 1.45,
                     ),
@@ -6464,12 +7187,15 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> {
 
   Widget _buildTestamentPicker() => Column(
     children: [
-      const Padding(
-        padding: EdgeInsets.fromLTRB(0, 2, 0, 14),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(0, 2, 0, 14),
         child: Text(
           'Choisissez un testament pour commencer votre lecture',
           textAlign: TextAlign.center,
-          style: TextStyle(color: Color(0xFF778397), fontSize: 12),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 12,
+          ),
         ),
       ),
       _selectionCard(
@@ -6521,8 +7247,8 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> {
         Text(
           testamentName,
           textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: egcDeepBlue,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurface,
             fontSize: 18,
             fontWeight: FontWeight.w800,
           ),
@@ -6565,8 +7291,8 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> {
         Text(
           '${book['Text']} - Chapitres',
           textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: egcDeepBlue,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurface,
             fontSize: 18,
             fontWeight: FontWeight.w800,
           ),
@@ -6634,8 +7360,8 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> {
         Text(
           '$bookName - Chapitre $chapterNumber',
           textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: egcDeepBlue,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurface,
             fontSize: 17,
             fontWeight: FontWeight.w800,
           ),
@@ -6679,8 +7405,9 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> {
     required VoidCallback onTap,
   }) {
     final isFavorite = favorites.contains(favoriteKey);
+    final colors = Theme.of(context).colorScheme;
     return Material(
-      color: selected ? const Color(0xFFF0F4FA) : Colors.white,
+      color: selected ? colors.surfaceContainerHighest : colors.surface,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         key: ValueKey('bible-verse-$verseIndex'),
@@ -6690,7 +7417,7 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 14),
           decoration: BoxDecoration(
             border: Border.all(
-              color: selected ? egcBlue : const Color(0xFFE5ECF8),
+              color: selected ? colors.primary : colors.outlineVariant,
             ),
             borderRadius: BorderRadius.circular(14),
           ),
@@ -6702,13 +7429,13 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> {
                 height: 27,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEDF2F9),
+                  color: colors.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
                   '${verseIndex + 1}',
-                  style: const TextStyle(
-                    color: egcBlue,
+                  style: TextStyle(
+                    color: colors.primary,
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
                   ),
@@ -6718,8 +7445,8 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> {
               Expanded(
                 child: Text(
                   verse['Text']?.toString() ?? '',
-                  style: const TextStyle(
-                    color: Color(0xFF34445D),
+                  style: TextStyle(
+                    color: colors.onSurface,
                     fontSize: 14,
                     height: 1.45,
                   ),
@@ -6783,22 +7510,26 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> {
       }
     }
     if (favoriteVerses.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 28),
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 28),
         child: Text(
           'Aucun verset enregistré. Touchez le cœur d’un verset pour le retrouver ici.',
           textAlign: TextAlign.center,
-          style: TextStyle(color: Color(0xFF778397), fontSize: 13, height: 1.5),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 13,
+            height: 1.5,
+          ),
         ),
       );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'Versets mémorisés',
           style: TextStyle(
-            color: egcDeepBlue,
+            color: Theme.of(context).colorScheme.onSurface,
             fontSize: 17,
             fontWeight: FontWeight.w800,
           ),
@@ -6825,8 +7556,8 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> {
                   Text(
                     '${books[favorite.bookIndex]['Text']} '
                     '${favorite.chapterIndex + 1}:${favorite.verseIndex + 1}',
-                    style: const TextStyle(
-                      color: egcBlue,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.primary,
                       fontSize: 12,
                       fontWeight: FontWeight.w800,
                     ),
@@ -7162,7 +7893,9 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> {
 
   Future<void> _selectTranslation(String translationId) async {
     if (translationId == selectedTranslationId) return;
-    if (!_translations.any((translation) => translation.$1 == translationId)) {
+    if (!_bibleTranslations.any(
+      (translation) => translation.$1 == translationId,
+    )) {
       throw ArgumentError.value(translationId, 'translationId');
     }
     final prefs = await SharedPreferences.getInstance();
@@ -7211,7 +7944,9 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> {
     final prefs = await SharedPreferences.getInstance();
     final savedTranslationId = prefs.getString(_translationPreferenceKey);
     selectedTranslationId =
-        _translations.any((translation) => translation.$1 == savedTranslationId)
+        _bibleTranslations.any(
+          (translation) => translation.$1 == savedTranslationId,
+        )
         ? savedTranslationId!
         : _defaultTranslationId;
     return _readBibleTranslation(selectedTranslationId, prefs);
@@ -7221,7 +7956,7 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> {
     String translationId,
     SharedPreferences prefs,
   ) async {
-    final translation = _translations.firstWhere(
+    final translation = _bibleTranslations.firstWhere(
       (entry) => entry.$1 == translationId,
     );
     var source = await rootBundle.loadString(translation.$3);
@@ -7649,18 +8384,23 @@ class _LegacyBibleReaderScreenState extends State<LegacyBibleReaderScreen> {
   }
 }
 
-void _openFeature(BuildContext context, String feature) {
+void _openFeature(
+  BuildContext context,
+  String feature, {
+  bool isMemberConnected = false,
+}) {
   final Widget page = switch (feature) {
     'mailbox' => const MailboxScreen(),
     'announcements' => const AnnouncementsScreen(),
     'live' => const LiveScreen(),
+    'listening-word' => const ALecouteDetailScreen(),
     'formations' => const FormationsScreen(),
     'prayer' => const PrayerScreen(),
     'locations' => const LocationsScreen(),
     'community' => const ImpactGroupsScreen(),
     'testimony' => const TestimoniesScreen(),
     'visitors' => const VisitorJourneyScreen(),
-    'plan-visit' => const VisitScreen(),
+    'plan-visit' => VisitScreen(isMemberConnected: isMemberConnected),
     'about' => const AboutScreen(),
     'invitation' => const InvitationScreen(),
     'give' => const GiveScreen(),
@@ -7707,9 +8447,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _photoSaving = false;
   bool _churchRoleLoading = false;
   bool _churchRoleSaving = false;
+  bool _showMemberInformation = false;
+  Timer? _churchRoleRefreshTimer;
   Uint8List? _memberPhotoBytes;
   String _churchRole = '';
   String _churchRoleStatus = '';
+  Map<String, dynamic>? _memberProfile;
   String _selectedChurchStatus = 'member';
   String _selectedChurchRole = '';
   String _feedback = '';
@@ -7730,6 +8473,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (widget.isMemberConnected) {
       unawaited(_loadMemberPhoto());
       unawaited(_loadMemberChurchRole());
+      _startChurchRoleRefresh();
     }
   }
 
@@ -7739,7 +8483,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (!oldWidget.isMemberConnected && widget.isMemberConnected) {
       unawaited(_loadMemberPhoto());
       unawaited(_loadMemberChurchRole());
+      _startChurchRoleRefresh();
+    } else if (oldWidget.isMemberConnected && !widget.isMemberConnected) {
+      _churchRoleRefreshTimer?.cancel();
     }
+  }
+
+  void _startChurchRoleRefresh() {
+    _churchRoleRefreshTimer?.cancel();
+    _churchRoleRefreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!_churchRoleLoading) unawaited(_loadMemberChurchRole());
+    });
   }
 
   Future<void> _restoreIdentifier() async {
@@ -7808,8 +8562,37 @@ class _ProfileScreenState extends State<ProfileScreen> {
     setState(() => _photoLoading = true);
     try {
       final prefs = await SharedPreferences.getInstance();
+      final memberId = prefs.getInt(_memberIdPrefsKey);
+      Uint8List? cachedPhoto;
+      try {
+        cachedPhoto = await _readMemberPhotoCache(memberId);
+      } on FileSystemException catch (error, stackTrace) {
+        debugPrint(
+          'Impossible de lire la photo de profil hors ligne : '
+          '$error\n$stackTrace',
+        );
+      } on PlatformException catch (error, stackTrace) {
+        debugPrint(
+          'Impossible d’accéder au cache de la photo de profil : '
+          '$error\n$stackTrace',
+        );
+      } on MissingPluginException catch (error, stackTrace) {
+        debugPrint(
+          'Le stockage local de la photo de profil est indisponible : '
+          '$error\n$stackTrace',
+        );
+      }
+      if (cachedPhoto != null && mounted) {
+        setState(() {
+          _memberPhotoBytes = cachedPhoto;
+          _photoLoading = false;
+          _feedback = '';
+        });
+      }
+
       final token = prefs.getString(_memberSessionPrefsKey);
       if (token == null || token.isEmpty) {
+        if (cachedPhoto != null) return;
         throw Exception('Session membre introuvable. Reconnectez-vous.');
       }
       final response = await http
@@ -7819,6 +8602,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
           )
           .timeout(const Duration(seconds: 15));
       if (response.statusCode == 404) {
+        try {
+          await _deleteMemberPhotoCache(memberId);
+        } on FileSystemException catch (error, stackTrace) {
+          debugPrint(
+            'Impossible de supprimer la photo de profil en cache : '
+            '$error\n$stackTrace',
+          );
+        } on PlatformException catch (error, stackTrace) {
+          debugPrint(
+            'Impossible d’accéder au cache de la photo de profil : '
+            '$error\n$stackTrace',
+          );
+        } on MissingPluginException catch (error, stackTrace) {
+          debugPrint(
+            'Le stockage local de la photo de profil est indisponible : '
+            '$error\n$stackTrace',
+          );
+        }
         if (mounted) setState(() => _memberPhotoBytes = null);
         return;
       }
@@ -7830,16 +8631,49 @@ class _ProfileScreenState extends State<ProfileScreen> {
           'Impossible de charger la photo (${response.statusCode}).',
         );
       }
+      final photoBytes = response.bodyBytes;
+      if (photoBytes.isEmpty) {
+        throw const FormatException('La photo de profil reçue est vide.');
+      }
       if (mounted) {
         setState(() {
-          _memberPhotoBytes = response.bodyBytes;
+          _memberPhotoBytes = photoBytes;
           _feedback = '';
         });
+      }
+      try {
+        await _writeMemberPhotoCache(memberId, photoBytes);
+      } on FileSystemException catch (error, stackTrace) {
+        debugPrint(
+          'Impossible d’enregistrer la photo de profil hors ligne : '
+          '$error\n$stackTrace',
+        );
+        if (mounted) {
+          setState(() => _feedback = _memberPhotoCacheWarning);
+        }
+      } on PlatformException catch (error, stackTrace) {
+        debugPrint(
+          'Impossible d’accéder au cache de la photo de profil : '
+          '$error\n$stackTrace',
+        );
+        if (mounted) {
+          setState(() => _feedback = _memberPhotoCacheWarning);
+        }
+      } on MissingPluginException catch (error, stackTrace) {
+        debugPrint(
+          'Le stockage local de la photo de profil est indisponible : '
+          '$error\n$stackTrace',
+        );
+        if (mounted) {
+          setState(() => _feedback = _memberPhotoCacheWarning);
+        }
       }
     } catch (error) {
       if (mounted) {
         setState(
-          () => _feedback = error.toString().replaceFirst('Exception: ', ''),
+          () => _feedback = _memberPhotoBytes == null
+              ? error.toString().replaceFirst('Exception: ', '')
+              : 'Photo enregistrée affichée ; actualisation impossible.',
         );
       }
     } finally {
@@ -7848,10 +8682,39 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _loadMemberChurchRole() async {
-    if (!widget.isMemberConnected) return;
+    if (!widget.isMemberConnected || _churchRoleLoading) return;
+    final previousStatus = _churchRoleStatus;
     setState(() => _churchRoleLoading = true);
     try {
       final prefs = await SharedPreferences.getInstance();
+      final savedProfile = prefs.getString(_memberProfilePrefsKey);
+      if (savedProfile != null) {
+        try {
+          final decoded = jsonDecode(savedProfile);
+          if (decoded is! Map) {
+            throw const FormatException(
+              'Le profil membre enregistré est invalide.',
+            );
+          }
+          final cachedRole = decoded['churchRole'];
+          final cachedRoleStatus = decoded['churchRoleStatus'];
+          if (cachedRole is String) {
+            final roleStatus = cachedRoleStatus is String
+                ? cachedRoleStatus
+                : '';
+            if (cachedRole != _churchRole || roleStatus != _churchRoleStatus) {
+              _applyMemberChurchRole(cachedRole, roleStatus);
+            }
+          }
+          _applyMemberProfile(Map<String, dynamic>.from(decoded));
+        } on FormatException catch (error, stackTrace) {
+          debugPrint(
+            'Impossible de lire la fonction membre enregistrée : '
+            '$error\n$stackTrace',
+          );
+        }
+      }
+
       final token = prefs.getString(_memberSessionPrefsKey);
       if (token == null || token.isEmpty) return;
       final data = await _apiRequest(
@@ -7862,37 +8725,239 @@ class _ProfileScreenState extends State<ProfileScreen> {
         throw const FormatException('Le profil membre est invalide.');
       }
       final member = data['member'] as Map;
+      _applyMemberProfile(Map<String, dynamic>.from(member));
       if (member['churchRole'] is! String ||
           member['churchRoleStatus'] is! String) {
         throw const FormatException('Le statut de fonction est invalide.');
       }
       final role = member['churchRole'] as String;
       final roleStatus = member['churchRoleStatus'] as String;
-      if (mounted) {
-        setState(() {
-          _churchRole = role;
-          _churchRoleStatus = roleStatus.isEmpty && role.isNotEmpty
-              ? 'approved'
-              : roleStatus;
-          _selectedChurchStatus =
-              _churchRoleStatus == 'approved' || _churchRoleStatus == 'pending'
-              ? 'servant'
-              : 'member';
-          _selectedChurchRole = role;
-          _churchRoleFeedback = '';
-        });
+      if (role != _churchRole || roleStatus != _churchRoleStatus) {
+        _applyMemberChurchRole(role, roleStatus);
       }
+      if (roleStatus == 'rejected' && previousStatus != 'rejected' && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Votre demande de fonction a été rejetée. Veuillez vous rapprocher de la direction.',
+            ),
+          ),
+        );
+      }
+      await prefs.setString(
+        _memberProfilePrefsKey,
+        jsonEncode(Map<String, dynamic>.from(member)),
+      );
     } catch (error) {
       if (mounted) {
         setState(
-          () => _churchRoleFeedback = error.toString().replaceFirst(
-            'Exception: ',
-            '',
-          ),
+          () => _churchRoleFeedback = _churchRole.isEmpty
+              ? error.toString().replaceFirst('Exception: ', '')
+              : 'Fonction enregistrée affichée ; actualisation impossible.',
         );
       }
     } finally {
       if (mounted) setState(() => _churchRoleLoading = false);
+    }
+  }
+
+  void _applyMemberChurchRole(String role, String roleStatus) {
+    if (!mounted) return;
+    setState(() {
+      _churchRole = role;
+      _churchRoleStatus = roleStatus.isEmpty && role.isNotEmpty
+          ? 'approved'
+          : roleStatus;
+      _selectedChurchStatus =
+          _churchRoleStatus == 'approved' || _churchRoleStatus == 'pending'
+          ? 'servant'
+          : 'member';
+      _selectedChurchRole = role;
+      _churchRoleFeedback = '';
+    });
+  }
+
+  void _applyMemberProfile(Map<String, dynamic> profile) {
+    if (!mounted) return;
+    setState(() => _memberProfile = profile);
+  }
+
+  String _profileValue(String key) {
+    final value = _memberProfile?[key];
+    return value is String ? value.trim() : '';
+  }
+
+  Future<void> _editMemberProfile() async {
+    final firstName = TextEditingController(text: _profileValue('firstName'));
+    final lastName = TextEditingController(text: _profileValue('lastName'));
+    final phone = TextEditingController(text: _profileValue('phone'));
+    final email = TextEditingController(text: _profileValue('email'));
+    final address = TextEditingController(text: _profileValue('address'));
+    final city = TextEditingController(text: _profileValue('city'));
+    final district = TextEditingController(text: _profileValue('district'));
+    final formKey = GlobalKey<FormState>();
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Mes informations'),
+        content: SizedBox(
+          width: 420,
+          child: Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    key: const ValueKey('profile-edit-first-name'),
+                    controller: firstName,
+                    decoration: const InputDecoration(labelText: 'Prénom'),
+                    validator: (value) => value == null || value.trim().isEmpty
+                        ? 'Champ obligatoire'
+                        : null,
+                  ),
+                  TextFormField(
+                    key: const ValueKey('profile-edit-last-name'),
+                    controller: lastName,
+                    decoration: const InputDecoration(labelText: 'Nom'),
+                    validator: (value) => value == null || value.trim().isEmpty
+                        ? 'Champ obligatoire'
+                        : null,
+                  ),
+                  TextFormField(
+                    key: const ValueKey('profile-edit-phone'),
+                    controller: phone,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(labelText: 'Téléphone'),
+                    validator: (value) =>
+                        value == null ||
+                            value.replaceAll(RegExp(r'\D'), '').length < 8
+                        ? 'Saisissez un numéro valide'
+                        : null,
+                  ),
+                  TextFormField(
+                    key: const ValueKey('profile-edit-email'),
+                    controller: email,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(
+                      labelText: 'Adresse e-mail',
+                    ),
+                    validator: (value) {
+                      final text = value?.trim() ?? '';
+                      return text.isEmpty ||
+                              RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                                  .hasMatch(text)
+                          ? null
+                          : 'Adresse e-mail invalide';
+                    },
+                  ),
+                  TextFormField(
+                    key: const ValueKey('profile-edit-address'),
+                    controller: address,
+                    decoration: const InputDecoration(labelText: 'Adresse'),
+                  ),
+                  TextFormField(
+                    key: const ValueKey('profile-edit-city'),
+                    controller: city,
+                    decoration: const InputDecoration(labelText: 'Ville'),
+                  ),
+                  TextFormField(
+                    key: const ValueKey('profile-edit-district'),
+                    controller: district,
+                    decoration: const InputDecoration(
+                      labelText: 'Arrondissement / quartier',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            key: const ValueKey('profile-edit-save'),
+            onPressed: () {
+              if (formKey.currentState?.validate() ?? false) {
+                Navigator.pop(dialogContext, true);
+              }
+            },
+            child: const Text('Enregistrer'),
+          ),
+        ],
+      ),
+    );
+
+    if (saved != true || !mounted) {
+      for (final controller in [
+        firstName,
+        lastName,
+        phone,
+        email,
+        address,
+        city,
+        district,
+      ]) {
+        controller.dispose();
+      }
+      return;
+    }
+
+    setState(() => _busy = true);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString(_memberSessionPrefsKey);
+      if (token == null || token.isEmpty) {
+        throw Exception('Session membre introuvable. Reconnectez-vous.');
+      }
+      final data = await _apiRequest(
+        '/api/members/profile',
+        body: {
+          'firstName': firstName.text.trim(),
+          'lastName': lastName.text.trim(),
+          'phone': phone.text.trim(),
+          'email': email.text.trim(),
+          'address': address.text.trim(),
+          'city': city.text.trim(),
+          'district': district.text.trim(),
+        },
+        headers: {'Authorization': 'Bearer $token'},
+        method: 'PATCH',
+      );
+      if (data is! Map || data['success'] != true || data['member'] is! Map) {
+        throw const FormatException(
+          'La réponse de mise à jour du profil est invalide.',
+        );
+      }
+      final profile = Map<String, dynamic>.from(data['member'] as Map);
+      await prefs.setString(_memberProfilePrefsKey, jsonEncode(profile));
+      if (!mounted) return;
+      _applyMemberProfile(profile);
+      _showFormAlert(context, 'Informations mises à jour.', success: true);
+    } catch (error) {
+      if (mounted) {
+        _showFormAlert(
+          context,
+          error.toString().replaceFirst('Exception: ', ''),
+        );
+      }
+    } finally {
+      for (final controller in [
+        firstName,
+        lastName,
+        phone,
+        email,
+        address,
+        city,
+        district,
+      ]) {
+        controller.dispose();
+      }
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -8006,9 +9071,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ],
         ),
         const SizedBox(height: 10),
-        if (_churchRoleLoading)
+        if (_churchRoleLoading && displayedChurchRole.isEmpty)
           const LinearProgressIndicator()
         else ...[
+          if (_churchRoleLoading) const LinearProgressIndicator(),
           if (displayedChurchRole.isNotEmpty)
             Container(
               key: const ValueKey('profile-church-role-highlight'),
@@ -8127,7 +9193,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const Padding(
                 padding: EdgeInsets.only(top: 8),
                 child: Text(
-                  'Demande refusée.',
+                  'Votre demande de fonction a été rejetée. Veuillez vous rapprocher de la direction.',
                   key: ValueKey('profile-church-role-rejected'),
                 ),
               ),
@@ -8206,10 +9272,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
           'La réponse de mise à jour de la photo est invalide.',
         );
       }
+      var photoFeedback = 'Photo de profil mise à jour.';
+      try {
+        await _writeMemberPhotoCache(
+          prefs.getInt(_memberIdPrefsKey),
+          photoBytes,
+        );
+      } on FileSystemException catch (error, stackTrace) {
+        debugPrint(
+          'Impossible d’enregistrer la photo de profil hors ligne : '
+          '$error\n$stackTrace',
+        );
+        photoFeedback = _memberPhotoCacheWarning;
+      } on PlatformException catch (error, stackTrace) {
+        debugPrint(
+          'Impossible d’accéder au cache de la photo de profil : '
+          '$error\n$stackTrace',
+        );
+        photoFeedback = _memberPhotoCacheWarning;
+      } on MissingPluginException catch (error, stackTrace) {
+        debugPrint(
+          'Le stockage local de la photo de profil est indisponible : '
+          '$error\n$stackTrace',
+        );
+        photoFeedback = _memberPhotoCacheWarning;
+      }
       if (mounted) {
         setState(() {
           _memberPhotoBytes = photoBytes;
-          _feedback = 'Photo de profil mise à jour.';
+          _feedback = photoFeedback;
         });
       }
     } catch (error) {
@@ -8225,6 +9316,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   void dispose() {
+    _churchRoleRefreshTimer?.cancel();
     _identifier.dispose();
     _password.dispose();
     super.dispose();
@@ -8237,10 +9329,53 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ?._memberSessionActive ??
           false);
 
-  void _signOut() {
+  Future<void> _signOut() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Se déconnecter ?'),
+        content: const Text(
+          'Voulez-vous vraiment vous déconnecter de l’application ?',
+        ),
+        actions: [
+          TextButton(
+            key: const ValueKey('profile-logout-cancel'),
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            key: const ValueKey('profile-logout-confirm'),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Se déconnecter'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     final shell = context.findAncestorStateOfType<_HomeShellState>();
-    if (shell != null) unawaited(shell._logout());
+    if (shell != null) await shell._logout();
   }
+
+  void _toggleMemberInformation() {
+    setState(() => _showMemberInformation = !_showMemberInformation);
+  }
+
+  Widget _profileDetail(String label, String value) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 150,
+          child: Text(
+            label,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ),
+        Expanded(child: Text(value.isEmpty ? 'Non renseigné' : value)),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -8256,39 +9391,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Material(
-                    color: colors.surface,
-                    borderRadius: BorderRadius.circular(14),
-                    child: InkWell(
-                      onTap: () {
-                        final navigator = Navigator.of(context);
-                        if (navigator.canPop()) {
-                          navigator.pop();
-                        } else {
-                          context
-                              .findAncestorStateOfType<_HomeShellState>()
-                              ?.selectTab(0);
-                        }
-                      },
-                      borderRadius: BorderRadius.circular(14),
-                      child: Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          border: Border.all(color: colors.outlineVariant),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Icon(
-                          Icons.chevron_left,
-                          color: colors.onSurface,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 25),
                 Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
@@ -8306,21 +9408,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   SizedBox(
                                     width: 116,
                                     height: 116,
-                                    child: _photoLoading
-                                        ? const Center(
-                                            child: CircularProgressIndicator(),
-                                          )
-                                        : _memberPhotoBytes == null
-                                        ? CircleAvatar(
-                                            backgroundColor:
-                                                colors.surfaceContainerHigh,
-                                            child: Icon(
-                                              Icons.person_outline,
-                                              size: 52,
-                                              color: colors.onSurfaceVariant,
-                                            ),
-                                          )
-                                        : ClipOval(
+                                    child: _memberPhotoBytes != null
+                                        ? ClipOval(
                                             child: Image.memory(
                                               _memberPhotoBytes!,
                                               key: ValueKey(
@@ -8332,6 +9421,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                                     Icons.broken_image_outlined,
                                                     size: 52,
                                                   ),
+                                            ),
+                                          )
+                                        : _photoLoading
+                                        ? const Center(
+                                            child: CircularProgressIndicator(),
+                                          )
+                                        : CircleAvatar(
+                                            backgroundColor:
+                                                colors.surfaceContainerHigh,
+                                            child: Icon(
+                                              Icons.person_outline,
+                                              size: 52,
+                                              color: colors.onSurfaceVariant,
                                             ),
                                           ),
                                   ),
@@ -8368,6 +9470,64 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       : colors.primary,
                                 ),
                               ),
+                            ],
+                            const SizedBox(height: 14),
+                            OutlinedButton.icon(
+                              key: const ValueKey('profile-toggle-information'),
+                              onPressed: _toggleMemberInformation,
+                              icon: Icon(
+                                _showMemberInformation
+                                    ? Icons.expand_less
+                                    : Icons.expand_more,
+                              ),
+                              label: Text(
+                                _showMemberInformation
+                                    ? 'Masquer mes informations'
+                                    : 'Mes informations',
+                              ),
+                            ),
+                            if (_showMemberInformation) ...[
+                              const SizedBox(height: 8),
+                              if (_memberProfile == null)
+                                const LinearProgressIndicator()
+                              else ...[
+                                _profileDetail(
+                                  'Prénom',
+                                  _profileValue('firstName'),
+                                ),
+                                _profileDetail(
+                                  'Nom',
+                                  _profileValue('lastName'),
+                                ),
+                                _profileDetail(
+                                  'Téléphone',
+                                  _profileValue('phone'),
+                                ),
+                                _profileDetail(
+                                  'Adresse e-mail',
+                                  _profileValue('email'),
+                                ),
+                                _profileDetail(
+                                  'Adresse',
+                                  _profileValue('address'),
+                                ),
+                                _profileDetail('Ville', _profileValue('city')),
+                                _profileDetail(
+                                  'Arrondissement / quartier',
+                                  _profileValue('district'),
+                                ),
+                                const SizedBox(height: 8),
+                                OutlinedButton.icon(
+                                  key: const ValueKey(
+                                    'profile-edit-information',
+                                  ),
+                                  onPressed: _busy ? null : _editMemberProfile,
+                                  icon: const Icon(Icons.edit_outlined),
+                                  label: const Text(
+                                    'Modifier mes informations',
+                                  ),
+                                ),
+                              ],
                             ],
                             const SizedBox(height: 14),
                             _buildChurchRoleSection(colors),
@@ -9076,6 +10236,22 @@ Future<dynamic> _apiRequest(
         ? await http
               .delete(uri, headers: headers)
               .timeout(const Duration(seconds: 12))
+        : method == 'PUT'
+        ? await http
+              .put(
+                uri,
+                headers: {'Content-Type': 'application/json', ...?headers},
+                body: jsonEncode(body),
+              )
+              .timeout(const Duration(seconds: 12))
+        : method == 'PATCH'
+        ? await http
+              .patch(
+                uri,
+                headers: {'Content-Type': 'application/json', ...?headers},
+                body: jsonEncode(body),
+              )
+              .timeout(const Duration(seconds: 12))
         : body == null
         ? await http
               .get(uri, headers: headers)
@@ -9115,6 +10291,231 @@ Future<dynamic> _apiRequest(
     );
   }
   return data;
+}
+
+class _MemberContext {
+  const _MemberContext({required this.token, required this.profile});
+
+  final String? token;
+  final Map<String, dynamic>? profile;
+
+  bool get isAuthenticated => token != null && token!.isNotEmpty;
+
+  Map<String, String> get headers =>
+      isAuthenticated ? {'Authorization': 'Bearer $token'} : const {};
+}
+
+Future<_MemberContext> _loadMemberContext() async {
+  final prefs = await SharedPreferences.getInstance();
+  final token = prefs.getString(_memberSessionPrefsKey);
+  final savedProfile = prefs.getString(_memberProfilePrefsKey);
+  if (savedProfile == null) {
+    return _MemberContext(token: token, profile: null);
+  }
+  final decoded = jsonDecode(savedProfile);
+  if (decoded is! Map) {
+    throw const FormatException('Le profil membre enregistré est invalide.');
+  }
+  return _MemberContext(
+    token: token,
+    profile: Map<String, dynamic>.from(decoded),
+  );
+}
+
+void _prefillMemberField(
+  TextEditingController controller,
+  Map<String, dynamic>? profile,
+  String key,
+) {
+  final value = profile?[key];
+  if (controller.text.trim().isEmpty && value is String) {
+    controller.text = value;
+  }
+}
+
+bool _sameMemberDataValue(Object? first, Object? second) =>
+    jsonEncode(first) == jsonEncode(second);
+
+Map<String, dynamic> _decodeMemberDataMap(String? encoded) {
+  if (encoded == null) return {};
+  final decoded = jsonDecode(encoded);
+  if (decoded is! Map) {
+    throw const FormatException(
+      'Les données de synchronisation sont invalides.',
+    );
+  }
+  return Map<String, dynamic>.from(decoded);
+}
+
+Future<void> _writeMemberPreference(
+  SharedPreferences prefs,
+  String key,
+  Object value,
+) async {
+  if (value is String) {
+    await prefs.setString(key, value);
+  } else if (value is bool) {
+    await prefs.setBool(key, value);
+  } else if (value is int) {
+    await prefs.setInt(key, value);
+  } else if (value is double) {
+    await prefs.setDouble(key, value);
+  } else if (value is List && value.every((item) => item is String)) {
+    await prefs.setStringList(key, value.cast<String>());
+  } else {
+    throw const FormatException(
+      'Une donnée de progression a un format invalide.',
+    );
+  }
+}
+
+Future<void> _syncMemberAppData() async {
+  final prefs = await SharedPreferences.getInstance();
+  final token = prefs.getString(_memberSessionPrefsKey);
+  final memberId = prefs.getInt(_memberIdPrefsKey);
+  if (token == null || token.isEmpty || memberId == null) {
+    throw StateError(
+      'Une session membre est requise pour synchroniser les progrès.',
+    );
+  }
+  final headers = {'Authorization': 'Bearer $token'};
+  final rawRemote = await _apiRequest(
+    '/api/members/app-data',
+    headers: headers,
+  );
+  if (rawRemote is! Map || rawRemote['entries'] is! List) {
+    throw const FormatException('La réponse de synchronisation est invalide.');
+  }
+  final remote = <String, Map<String, dynamic>>{};
+  for (final rawEntry in rawRemote['entries'] as List) {
+    if (rawEntry is! Map ||
+        rawEntry['key'] is! String ||
+        rawEntry['updatedAt'] is! int) {
+      throw const FormatException('Une entrée synchronisée est invalide.');
+    }
+    final key = rawEntry['key'] as String;
+    if (!_memberAppDataKeyPattern.hasMatch(key)) {
+      throw const FormatException(
+        'Une clé de progression synchronisée est invalide.',
+      );
+    }
+    remote[key] = Map<String, dynamic>.from(rawEntry);
+  }
+
+  final previousOwner = prefs.getInt(_memberAppDataOwnerPrefsKey);
+  final sameOwner = previousOwner == null || previousOwner == memberId;
+  final local = <String, dynamic>{};
+  if (sameOwner) {
+    for (final key in prefs.getKeys().where(
+      _memberAppDataKeyPattern.hasMatch,
+    )) {
+      final value = prefs.get(key);
+      if (value != null) local[key] = value;
+    }
+  }
+  final lastSynced = sameOwner
+      ? _decodeMemberDataMap(prefs.getString(_memberAppDataLastSyncedPrefsKey))
+      : <String, dynamic>{};
+  final localUpdates = sameOwner
+      ? _decodeMemberDataMap(
+          prefs.getString(_memberAppDataLocalUpdatesPrefsKey),
+        )
+      : <String, dynamic>{};
+  final now = DateTime.now().millisecondsSinceEpoch;
+  final keys = <String>{...local.keys, ...lastSynced.keys, ...remote.keys};
+  final outgoing = <Map<String, dynamic>>[];
+  for (final key in keys) {
+    final hasLocal = local.containsKey(key);
+    final hadPrevious = lastSynced.containsKey(key);
+    final localChanged =
+        hasLocal != hadPrevious ||
+        (hasLocal && !_sameMemberDataValue(local[key], lastSynced[key]));
+    final remoteEntry = remote[key];
+    if (localChanged) {
+      final localUpdatedAt = localUpdates[key] is int
+          ? localUpdates[key] as int
+          : now;
+      final remoteUpdatedAt = remoteEntry?['updatedAt'];
+      final localValue = hasLocal ? local[key] : null;
+      if (!hadPrevious &&
+          remoteEntry != null &&
+          localValue is List &&
+          remoteEntry['value'] is List) {
+        final merged = <Object?>{
+          ...localValue,
+          ...(remoteEntry['value'] as List),
+        };
+        outgoing.add({
+          'key': key,
+          'value': merged.toList(),
+          'updatedAt': remoteUpdatedAt is int
+              ? (localUpdatedAt > remoteUpdatedAt
+                    ? localUpdatedAt
+                    : remoteUpdatedAt)
+              : localUpdatedAt,
+        });
+      } else if (remoteEntry != null &&
+          remoteUpdatedAt is int &&
+          remoteUpdatedAt > localUpdatedAt) {
+        outgoing.add(remoteEntry);
+      } else {
+        outgoing.add({
+          'key': key,
+          'value': localValue,
+          'updatedAt': localUpdatedAt,
+        });
+      }
+    } else if (remoteEntry != null) {
+      outgoing.add(remoteEntry);
+    } else if (hasLocal) {
+      outgoing.add({'key': key, 'value': local[key], 'updatedAt': now});
+    }
+  }
+
+  final rawSaved = await _apiRequest(
+    '/api/members/app-data',
+    method: 'PUT',
+    headers: headers,
+    body: {'entries': outgoing},
+  );
+  if (rawSaved is! Map || rawSaved['entries'] is! List) {
+    throw const FormatException('La réponse de sauvegarde est invalide.');
+  }
+  final saved = <String, Map<String, dynamic>>{};
+  for (final rawEntry in rawSaved['entries'] as List) {
+    if (rawEntry is! Map ||
+        rawEntry['key'] is! String ||
+        rawEntry['updatedAt'] is! int) {
+      throw const FormatException('Une donnée sauvegardée est invalide.');
+    }
+    final key = rawEntry['key'] as String;
+    if (!_memberAppDataKeyPattern.hasMatch(key)) {
+      throw const FormatException('Une clé sauvegardée est invalide.');
+    }
+    saved[key] = Map<String, dynamic>.from(rawEntry);
+  }
+
+  for (final key in prefs.getKeys().where(_memberAppDataKeyPattern.hasMatch)) {
+    if (!saved.containsKey(key) || saved[key]!['value'] == null) {
+      await prefs.remove(key);
+    }
+  }
+  final syncedValues = <String, dynamic>{};
+  for (final entry in saved.entries) {
+    final value = entry.value['value'];
+    if (value == null) {
+      await prefs.remove(entry.key);
+    } else {
+      await _writeMemberPreference(prefs, entry.key, value);
+      syncedValues[entry.key] = value;
+    }
+  }
+  await prefs.setInt(_memberAppDataOwnerPrefsKey, memberId);
+  await prefs.setString(
+    _memberAppDataLastSyncedPrefsKey,
+    jsonEncode(syncedValues),
+  );
+  await prefs.setString(_memberAppDataLocalUpdatesPrefsKey, '{}');
 }
 
 MediaType _profilePhotoMediaType(String path) {
@@ -9219,10 +10620,15 @@ Widget _profilePhotoField({
 );
 
 class _MemberSessionResult {
-  const _MemberSessionResult({required this.memberId, required this.status});
+  const _MemberSessionResult({
+    required this.memberId,
+    required this.status,
+    this.profile,
+  });
 
   final int memberId;
   final String status;
+  final Map<String, dynamic>? profile;
 
   bool get isApproved => status == 'confirmed';
 }
@@ -9239,7 +10645,8 @@ Future<_MemberSessionResult> _persistMemberSession(dynamic data) async {
     throw const FormatException('Réponse de connexion invalide.');
   }
   final status = data['status'] as String;
-  final memberId = (data['member'] as Map)['id'] as int;
+  final memberProfile = Map<String, dynamic>.from(data['member'] as Map);
+  final memberId = memberProfile['id'] as int;
   final prefs = await SharedPreferences.getInstance();
   await prefs.setString(_memberSessionPrefsKey, data['token'] as String);
   await prefs.setInt(
@@ -9248,13 +10655,14 @@ Future<_MemberSessionResult> _persistMemberSession(dynamic data) async {
         .add(Duration(seconds: data['expiresIn'] as int))
         .millisecondsSinceEpoch,
   );
-  await prefs.setString(
-    _memberProfilePrefsKey,
-    jsonEncode(Map<String, dynamic>.from(data['member'] as Map)),
-  );
+  await prefs.setString(_memberProfilePrefsKey, jsonEncode(memberProfile));
   await prefs.setString(_memberStatusPrefsKey, status);
   await prefs.setInt(_memberIdPrefsKey, memberId);
-  return _MemberSessionResult(memberId: memberId, status: status);
+  return _MemberSessionResult(
+    memberId: memberId,
+    status: status,
+    profile: memberProfile,
+  );
 }
 
 Future<_MemberSessionResult> _fetchMemberSession(String token) async {
@@ -9269,9 +10677,11 @@ Future<_MemberSessionResult> _fetchMemberSession(String token) async {
       (data['member'] as Map)['id'] is! int) {
     throw const FormatException('Réponse de session membre invalide.');
   }
+  final memberProfile = Map<String, dynamic>.from(data['member'] as Map);
   return _MemberSessionResult(
-    memberId: (data['member'] as Map)['id'] as int,
+    memberId: memberProfile['id'] as int,
     status: data['status'] as String,
+    profile: memberProfile,
   );
 }
 
@@ -9376,13 +10786,21 @@ Future<void> _saveFormationStatusToken(String formation, String token) async {
 }
 
 class _MailboxSnapshot {
-  const _MailboxSnapshot({required this.testimonies, required this.formations});
+  const _MailboxSnapshot({
+    required this.testimonies,
+    required this.formations,
+    required this.messages,
+    required this.activities,
+  });
 
   final List<Map<String, dynamic>> testimonies;
   final List<Map<String, dynamic>> formations;
+  final List<Map<String, dynamic>> messages;
+  final List<Map<String, dynamic>> activities;
 
   bool get hasUnreadReplies =>
-      testimonies.any((testimony) => testimony['isUnread'] == true);
+      testimonies.any((testimony) => testimony['isUnread'] == true) ||
+      messages.any((message) => message['isUnread'] == true);
 }
 
 Future<void> _saveTestimonyMailboxToken(String token) async {
@@ -9444,8 +10862,66 @@ Future<_MailboxSnapshot> _loadMailboxSnapshot() async {
     }
   }
 
+  final member = await _loadMemberContext();
+  final messages = <Map<String, dynamic>>[];
+  final activities = <Map<String, dynamic>>[];
+  if (member.isAuthenticated) {
+    final messageData = await _apiRequest(
+      '/api/members/messages',
+      headers: member.headers,
+    );
+    if (messageData is! Map || messageData['messages'] is! List) {
+      throw const FormatException('Les courriers du compte sont invalides.');
+    }
+    for (final rawMessage in messageData['messages'] as List) {
+      if (rawMessage is! Map ||
+          rawMessage['id'] is! int ||
+          rawMessage['title'] is! String ||
+          rawMessage['body'] is! String ||
+          rawMessage['createdAt'] is! String ||
+          rawMessage['isUnread'] is! bool) {
+        throw const FormatException('Un courrier du compte est invalide.');
+      }
+      messages.add(Map<String, dynamic>.from(rawMessage));
+    }
+
+    final activityData = await _apiRequest(
+      '/api/members/activities',
+      headers: member.headers,
+    );
+    if (activityData is! Map) {
+      throw const FormatException('Les activités du compte sont invalides.');
+    }
+    void appendActivities(String key, String category) {
+      final rawActivities = activityData[key];
+      if (rawActivities is! List) {
+        throw const FormatException('Une liste d’activités est invalide.');
+      }
+      for (final rawActivity in rawActivities) {
+        if (rawActivity is! Map || rawActivity['createdAt'] is! String) {
+          throw const FormatException('Une activité du compte est invalide.');
+        }
+        activities.add({
+          ...Map<String, dynamic>.from(rawActivity),
+          'category': category,
+        });
+      }
+    }
+
+    appendActivities('formations', 'Formation');
+    appendActivities('prayers', 'Demande de prière');
+    appendActivities('testimonies', 'Témoignage');
+    appendActivities('donations', 'Don');
+    appendActivities('visits', 'Visite prévue');
+  }
+
   if (testimonyTokens.isEmpty && formationTokens.isEmpty) {
-    return const _MailboxSnapshot(testimonies: [], formations: []);
+    return _MailboxSnapshot(
+      testimonies: const [],
+      formations: const [],
+      messages: messages,
+      activities: activities,
+    );
   }
   final data = await _apiRequest(
     '/api/mailbox',
@@ -9509,6 +10985,8 @@ Future<_MailboxSnapshot> _loadMailboxSnapshot() async {
       formationTokens,
       isTestimony: false,
     ),
+    messages: messages,
+    activities: activities,
   );
 }
 
@@ -9571,6 +11049,20 @@ class _MailboxScreenState extends State<MailboxScreen> {
         jsonEncode(readReplies),
       );
       if (!stored) throw StateError('Impossible d’enregistrer la lecture.');
+      if (snapshot.messages.any((message) => message['isUnread'] == true)) {
+        final member = await _loadMemberContext();
+        final data = await _apiRequest(
+          '/api/members/messages/read',
+          method: 'PATCH',
+          headers: member.headers,
+          body: const {},
+        );
+        if (data is! Map || data['success'] != true) {
+          throw const FormatException(
+            'La lecture des courriers n’a pas été confirmée.',
+          );
+        }
+      }
       if (mounted) setState(() => _repliesRead = true);
     } catch (error, stackTrace) {
       debugPrint(
@@ -9615,7 +11107,10 @@ class _MailboxScreenState extends State<MailboxScreen> {
         if (mounted) unawaited(_markRepliesRead(snapshot));
       });
     }
-    if (snapshot.testimonies.isEmpty && snapshot.formations.isEmpty) {
+    if (snapshot.testimonies.isEmpty &&
+        snapshot.formations.isEmpty &&
+        snapshot.messages.isEmpty &&
+        snapshot.activities.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(28),
@@ -9635,6 +11130,46 @@ class _MailboxScreenState extends State<MailboxScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
       children: [
+        if (snapshot.messages.isNotEmpty) ...[
+          _sectionTitle('Courriers de l’administration'),
+          for (final message in snapshot.messages)
+            Card(
+              margin: const EdgeInsets.only(bottom: 10),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      message['title'] as String,
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(message['body'] as String),
+                    const SizedBox(height: 8),
+                    Text(
+                      message['createdAt'] as String,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontSize: 12,
+                      ),
+                    ),
+                    if (!_repliesRead && message['isUnread'] == true)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: Text(
+                          'Nouveau',
+                          style: TextStyle(
+                            color: egcBlue,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+        ],
         if (snapshot.testimonies.isNotEmpty) ...[
           _sectionTitle('Réponses de l’administration'),
           for (final testimony in snapshot.testimonies)
@@ -9690,6 +11225,44 @@ class _MailboxScreenState extends State<MailboxScreen> {
                   ),
                 ),
                 isThreeLine: formation['registrationStatus'] == 'confirmed',
+              ),
+            ),
+        ],
+        if (snapshot.activities.isNotEmpty) ...[
+          _sectionTitle('Activités de votre compte'),
+          for (final activity in snapshot.activities)
+            Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                leading: const Icon(Icons.history, color: egcBlue),
+                title: Text(switch (activity['category']) {
+                  'Formation' =>
+                    activity['activityName']?.toString() ?? 'Formation',
+                  'Témoignage' => activity['title']?.toString() ?? 'Témoignage',
+                  'Don' => 'Don · ${activity['amount'] ?? 0} FCFA',
+                  'Visite prévue' => 'Visite · ${activity['visitDate'] ?? ''}',
+                  _ => activity['category']?.toString() ?? 'Activité',
+                }, style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text(switch (activity['category']) {
+                  'Formation' => _registrationLabel(
+                    activity['cancelledAt']?.toString().isNotEmpty == true
+                        ? 'cancelled'
+                        : activity['status']?.toString() ?? '',
+                  ),
+                  'Demande de prière' =>
+                    'Statut : ${activity['status'] ?? 'indisponible'}',
+                  'Témoignage' =>
+                    (activity['reply'] as String? ?? '').isNotEmpty
+                        ? 'Réponse de l’administration : ${activity['reply']}'
+                        : 'Témoignage transmis à l’administration',
+                  'Don' => 'Statut : ${activity['status'] ?? 'indisponible'}',
+                  'Visite prévue' =>
+                    'Statut : ${activity['status'] ?? 'indisponible'}',
+                  _ => '',
+                }),
+                isThreeLine:
+                    activity['category'] == 'Témoignage' &&
+                    (activity['reply'] as String? ?? '').isNotEmpty,
               ),
             ),
         ],
@@ -10466,10 +12039,51 @@ class _FormationRegistrationSheetState
   final _district = TextEditingController();
   final _otherFormation = TextEditingController();
   bool _sending = false;
+  bool _hasMemberSession = false;
+  bool _loadingMemberContext = true;
+  bool _registeringSomeoneElse = false;
   String _message = '';
   XFile? _profilePhoto;
+  _MemberContext? _memberContext;
 
   bool get _isOther => widget.formation == 'Autre à préciser';
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_prefillMemberDetails());
+  }
+
+  Future<void> _prefillMemberDetails() async {
+    try {
+      final member = await _loadMemberContext();
+      if (!mounted) return;
+      _memberContext = member;
+      if (!member.isAuthenticated) {
+        _prefillMemberField(_name, member.profile, 'lastName');
+        _prefillMemberField(_firstName, member.profile, 'firstName');
+        _prefillMemberField(_phone, member.profile, 'phone');
+        _prefillMemberField(_email, member.profile, 'email');
+        _prefillMemberField(_address, member.profile, 'address');
+        _prefillMemberField(_city, member.profile, 'city');
+        _prefillMemberField(_district, member.profile, 'district');
+      }
+      setState(() {
+        _hasMemberSession = member.isAuthenticated;
+        _loadingMemberContext = false;
+      });
+    } catch (error, stackTrace) {
+      debugPrint(
+        'Impossible de préremplir le formulaire de formation : $error\n$stackTrace',
+      );
+      if (mounted) {
+        setState(() {
+          _message = 'Impossible de charger votre profil. Vous pouvez compléter les champs manuellement.';
+          _loadingMemberContext = false;
+        });
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -10518,52 +12132,97 @@ class _FormationRegistrationSheetState
           () => _message =
               'Impossible d’ouvrir la galerie : ${error.message ?? 'erreur inconnue'}',
         );
+        _showFormAlert(context, _message);
       }
     }
   }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
-    if (_profilePhoto == null) {
-      setState(() => _message = 'Ajoutez une photo de profil pour continuer.');
+    if (!_formKey.currentState!.validate()) {
+      _showFormAlert(context, 'Veuillez compléter les champs obligatoires.');
       return;
     }
+    if (_profilePhoto == null &&
+        (!_hasMemberSession || _registeringSomeoneElse)) {
+      setState(() => _message = 'Ajoutez une photo de profil pour continuer.');
+      _showFormAlert(context, _message);
+      return;
+    }
+    final formation = _isOther ? _otherFormation.text.trim() : widget.formation;
+    await _sendRegistration({
+      'formation': formation,
+      'nom': _name.text.trim(),
+      'prenom': _firstName.text.trim(),
+      'telephone': _phone.text.trim(),
+      'email': _email.text.trim(),
+      'adresse': _address.text.trim(),
+      'ville': _city.text.trim(),
+      'arrondissement': _district.text.trim(),
+    });
+  }
+
+  Future<void> _submitForMyself() async {
+    final member = _memberContext;
+    if (member == null || !member.isAuthenticated) return;
+    final profile = member.profile ?? const <String, dynamic>{};
+    final fields = <String, String>{
+      'formation': _isOther ? _otherFormation.text.trim() : widget.formation,
+      'nom': profile['lastName']?.toString().trim() ?? '',
+      'prenom': profile['firstName']?.toString().trim() ?? '',
+      'telephone': profile['phone']?.toString().trim() ?? '',
+      'email': profile['email']?.toString().trim() ?? '',
+      'adresse': profile['address']?.toString().trim() ?? '',
+      'ville': profile['city']?.toString().trim() ?? '',
+      'arrondissement': profile['district']?.toString().trim() ?? '',
+    };
+    if (fields['nom']!.isEmpty ||
+        fields['prenom']!.isEmpty ||
+        fields['telephone']!.isEmpty ||
+        fields['adresse']!.length < 3 ||
+        fields['ville']!.length < 2 ||
+        fields['arrondissement']!.length < 2) {
+      setState(
+        () => _message = 'Votre profil doit contenir vos coordonnées complètes avant de vous inscrire.',
+      );
+      _showFormAlert(context, _message);
+      return;
+    }
+    await _sendRegistration(fields);
+  }
+
+  Future<void> _sendRegistration(Map<String, String> fields) async {
     setState(() {
       _sending = true;
       _message = '';
     });
     try {
-      final formation = _isOther
-          ? _otherFormation.text.trim()
-          : widget.formation;
       final statusToken = _createFormationStatusToken();
-      final data = await _apiMultipartRequest(
-        '/api/formations',
-        profilePhoto: _profilePhoto!,
-        headers: {'X-Formation-Status-Token': statusToken},
-        fields: {
-          'formation': formation,
-          'nom': _name.text.trim(),
-          'prenom': _firstName.text.trim(),
-          'telephone': _phone.text.trim(),
-          'email': _email.text.trim(),
-          'adresse': _address.text.trim(),
-          'ville': _city.text.trim(),
-          'arrondissement': _district.text.trim(),
-        },
-      );
+      final member = _memberContext ?? await _loadMemberContext();
+      final headers = {
+        ...member.headers,
+        'X-Formation-Status-Token': statusToken,
+      };
+      final data = _profilePhoto == null
+          ? await _apiRequest('/api/formations', body: fields, headers: headers)
+          : await _apiMultipartRequest(
+              '/api/formations',
+              profilePhoto: _profilePhoto!,
+              headers: headers,
+              fields: fields,
+            );
       if (data is! Map ||
           data['success'] != true ||
           data['registration'] is! Map) {
         throw const FormatException('La réponse d’inscription est invalide.');
       }
-      await _saveFormationStatusToken(formation, statusToken);
+      await _saveFormationStatusToken(fields['formation']!, statusToken);
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
       if (mounted) {
         setState(
           () => _message = error.toString().replaceFirst('Exception: ', ''),
         );
+        _showFormAlert(context, _message);
       }
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -10618,132 +12277,171 @@ class _FormationRegistrationSheetState
           ),
           child: SafeArea(
             top: false,
-            child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(20, 18, 20, 18 + bottomInset),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
+            child: _loadingMemberContext
+                ? const Center(child: CircularProgressIndicator())
+                : SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(20, 18, 20, 18 + bottomInset),
+                    child: Form(
+                      key: _formKey,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                'PARCOURS DE FORMATION',
-                                style: TextStyle(
-                                  color: colors.primary,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 1.1,
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'PARCOURS DE FORMATION',
+                                      style: TextStyle(
+                                        color: colors.primary,
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 1.1,
+                                      ),
+                                    ),
+                                    SizedBox(height: 6),
+                                  ],
                                 ),
                               ),
-                              SizedBox(height: 6),
+                              IconButton(
+                                key: const ValueKey('formation-sheet-close'),
+                                onPressed: () => Navigator.of(context).pop(),
+                                icon: const Icon(Icons.close, size: 18),
+                                style: IconButton.styleFrom(
+                                  backgroundColor:
+                                      colors.surfaceContainerHighest,
+                                  minimumSize: const Size(34, 34),
+                                ),
+                              ),
                             ],
                           ),
-                        ),
-                        IconButton(
-                          key: const ValueKey('formation-sheet-close'),
-                          onPressed: () => Navigator.of(context).pop(),
-                          icon: const Icon(Icons.close, size: 18),
-                          style: IconButton.styleFrom(
-                            backgroundColor: colors.surfaceContainerHighest,
-                            minimumSize: const Size(34, 34),
+                          Text(
+                            widget.formation,
+                            style: TextStyle(
+                              color: colors.onSurface,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                    Text(
-                      widget.formation,
-                      style: TextStyle(
-                        color: colors.onSurface,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 7),
-                    Text(
-                      'Renseignez vos coordonnées pour envoyer votre demande d’inscription.',
-                      style: TextStyle(
-                        color: colors.onSurfaceVariant,
-                        fontSize: 11,
-                        height: 1.45,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    if (_isOther)
-                      _field(
-                        _otherFormation,
-                        'Précisez la formation',
-                        validator: _required,
-                      ),
-                    _field(_name, 'Nom', validator: _required),
-                    _field(_firstName, 'Prénom', validator: _required),
-                    _field(
-                      _phone,
-                      'Téléphone',
-                      validator: _validatePhone,
-                      keyboardType: TextInputType.phone,
-                    ),
-                    _field(
-                      _email,
-                      'Email (facultatif)',
-                      validator: _validateEmail,
-                      keyboardType: TextInputType.emailAddress,
-                    ),
-                    _field(_address, 'Adresse', validator: _required),
-                    _field(_city, 'Ville', validator: _required),
-                    _field(
-                      _district,
-                      'Quartier / arrondissement',
-                      validator: _required,
-                    ),
-                    _profilePhotoField(
-                      photo: _profilePhoto,
-                      onPick: _pickProfilePhoto,
-                    ),
-                    if (_message.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: Text(
-                          _message,
-                          style: const TextStyle(
-                            color: Color(0xFFB23B3B),
-                            fontSize: 12,
+                          const SizedBox(height: 7),
+                          Text(
+                            _hasMemberSession && !_registeringSomeoneElse
+                                ? 'Choisissez comment poursuivre votre inscription.'
+                                : 'Renseignez les coordonnées de la personne à inscrire.',
+                            style: TextStyle(
+                              color: colors.onSurfaceVariant,
+                              fontSize: 11,
+                              height: 1.45,
+                            ),
                           ),
-                        ),
-                      ),
-                    FilledButton(
-                      onPressed: _sending ? null : _submit,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF694FA8),
-                        foregroundColor: egcSoftWhite,
-                        minimumSize: const Size.fromHeight(48),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(13),
-                        ),
-                      ),
-                      child: Text(
-                        _sending
-                            ? 'Envoi en cours…'
-                            : 'S’inscrire ou se préinscrire à la formation',
-                        textAlign: TextAlign.center,
+                          const SizedBox(height: 14),
+                          if (_hasMemberSession &&
+                              !_registeringSomeoneElse) ...[
+                            FilledButton(
+                              key: const ValueKey('formation-register-myself'),
+                              onPressed: _sending ? null : _submitForMyself,
+                              child: const Text('M’inscrire'),
+                            ),
+                            OutlinedButton(
+                              key: const ValueKey(
+                                'formation-register-someone-else',
+                              ),
+                              onPressed: _sending
+                                  ? null
+                                  : () => setState(() {
+                                      _registeringSomeoneElse = true;
+                                      _message = '';
+                                    }),
+                              child: const Text('Inscrire quelqu’un d’autre'),
+                            ),
+                            if (_sending)
+                              const Center(child: CircularProgressIndicator()),
+                            if (_message.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 10),
+                                child: Text(
+                                  _message,
+                                  style: const TextStyle(
+                                    color: Color(0xFFB23B3B),
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                          ],
+                          if (!_hasMemberSession ||
+                              _registeringSomeoneElse) ...[
+                            if (_isOther)
+                              _field(
+                                _otherFormation,
+                                'Précisez la formation',
+                                validator: _required,
+                              ),
+                            _field(_name, 'Nom', validator: _required),
+                            _field(_firstName, 'Prénom', validator: _required),
+                            _field(
+                              _phone,
+                              'Téléphone',
+                              validator: _validatePhone,
+                              keyboardType: TextInputType.phone,
+                            ),
+                            _field(
+                              _email,
+                              'Email (facultatif)',
+                              validator: _validateEmail,
+                              keyboardType: TextInputType.emailAddress,
+                            ),
+                            _field(_address, 'Adresse', validator: _required),
+                            _field(_city, 'Ville', validator: _required),
+                            _field(
+                              _district,
+                              'Quartier / arrondissement',
+                              validator: _required,
+                            ),
+                            _profilePhotoField(
+                              photo: _profilePhoto,
+                              onPick: _pickProfilePhoto,
+                            ),
+                            if (_message.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: Text(
+                                  _message,
+                                  style: const TextStyle(
+                                    color: Color(0xFFB23B3B),
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            FilledButton(
+                              onPressed: _sending ? null : _submit,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: const Color(0xFF694FA8),
+                                foregroundColor: egcSoftWhite,
+                                minimumSize: const Size.fromHeight(48),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(13),
+                                ),
+                              ),
+                              child: Text(
+                                _sending ? 'Envoi en cours…' : 'S’inscrire ou se préinscrire à la formation',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: _sending
+                                  ? null
+                                  : () => Navigator.of(context).pop(),
+                              child: const Text('Annuler'),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                    TextButton(
-                      onPressed: _sending
-                          ? null
-                          : () => Navigator.of(context).pop(),
-                      child: const Text('Annuler'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+                  ),
           ),
         ),
       ),
@@ -10779,8 +12477,53 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   String service = '';
   DateTime? birthDate;
   bool sending = false;
+  bool _hasMemberSession = false;
+  bool _loadingMemberContext = true;
+  bool _registeringSomeoneElse = false;
   String message = '';
   XFile? profilePhoto;
+  _MemberContext? _memberContext;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_prefillMemberDetails());
+  }
+
+  Future<void> _prefillMemberDetails() async {
+    try {
+      final member = await _loadMemberContext();
+      if (!mounted) return;
+      _memberContext = member;
+      if (!member.isAuthenticated) {
+        final profile = member.profile;
+        _prefillMemberField(controllers['nom']!, profile, 'lastName');
+        _prefillMemberField(controllers['prenom']!, profile, 'firstName');
+        _prefillMemberField(controllers['telephone1']!, profile, 'phone');
+        _prefillMemberField(controllers['email']!, profile, 'email');
+        _prefillMemberField(controllers['adresse']!, profile, 'address');
+        _prefillMemberField(controllers['ville']!, profile, 'city');
+        _prefillMemberField(
+          controllers['arrondissement']!,
+          profile,
+          'district',
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _hasMemberSession = member.isAuthenticated;
+        _loadingMemberContext = false;
+      });
+    } catch (error, stackTrace) {
+      debugPrint('Impossible de préremplir le dossier : $error\n$stackTrace');
+      if (mounted) {
+        setState(() {
+          message = 'Impossible de charger votre profil. Vous pouvez compléter les champs manuellement.';
+          _loadingMemberContext = false;
+        });
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -10812,9 +12555,13 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   }
 
   Future<void> submit() async {
-    if (!formKey.currentState!.validate()) return;
+    if (!formKey.currentState!.validate()) {
+      _showFormAlert(context, 'Veuillez compléter les champs obligatoires.');
+      return;
+    }
     if (profilePhoto == null) {
       setState(() => message = 'Ajoutez une photo de profil pour continuer.');
+      _showFormAlert(context, message);
       return;
     }
     final today = DateTime.now();
@@ -10823,6 +12570,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       setState(
         () => message = 'La date de naissance est obligatoire et l’âge minimum est de 10 ans.',
       );
+      _showFormAlert(context, message);
       return;
     }
     if (widget.kind != 'formation' &&
@@ -10833,12 +12581,9 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         () => message =
             'Répondez aux questions sur le baptême, le statut et le service.',
       );
+      _showFormAlert(context, message);
       return;
     }
-    setState(() {
-      sending = true;
-      message = '';
-    });
     final answers = {
       for (final entry in controllers.entries)
         if (entry.value.text.trim().isNotEmpty)
@@ -10848,22 +12593,69 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       'services': service,
       'naissance': birthDate!.toIso8601String().substring(0, 10),
     };
-    try {
-      await _apiMultipartRequest(
-        widget.kind == 'formation' ? '/api/formations' : '/api/inscription',
-        fields: Map<String, String>.from(answers),
-        profilePhoto: profilePhoto!,
+    await _sendRegistration(answers);
+  }
+
+  Future<void> _submitForMyself() async {
+    final member = _memberContext;
+    if (member == null || !member.isAuthenticated) return;
+    final profile = member.profile ?? const <String, dynamic>{};
+    final answers = <String, String>{
+      'nom': profile['lastName']?.toString().trim() ?? '',
+      'prenom': profile['firstName']?.toString().trim() ?? '',
+      'telephone1': profile['phone']?.toString().trim() ?? '',
+      'email': profile['email']?.toString().trim() ?? '',
+      'adresse': profile['address']?.toString().trim() ?? '',
+      'ville': profile['city']?.toString().trim() ?? '',
+      'arrondissement': profile['district']?.toString().trim() ?? '',
+    };
+    if (answers['nom']!.isEmpty ||
+        answers['prenom']!.isEmpty ||
+        answers['telephone1']!.isEmpty ||
+        answers['adresse']!.length < 3 ||
+        answers['ville']!.length < 2 ||
+        answers['arrondissement']!.length < 2) {
+      setState(
+        () => message = 'Votre profil doit contenir vos coordonnées complètes avant de vous inscrire.',
       );
+      _showFormAlert(context, message);
+      return;
+    }
+    await _sendRegistration(answers);
+  }
+
+  Future<void> _sendRegistration(Map<String, String> answers) async {
+    setState(() {
+      sending = true;
+      message = '';
+    });
+    try {
+      final member = _memberContext ?? await _loadMemberContext();
+      final path = widget.kind == 'formation'
+          ? '/api/formations'
+          : '/api/inscription';
+      if (profilePhoto == null) {
+        await _apiRequest(path, body: answers, headers: member.headers);
+      } else {
+        await _apiMultipartRequest(
+          path,
+          fields: Map<String, String>.from(answers),
+          profilePhoto: profilePhoto!,
+          headers: member.headers,
+        );
+      }
       if (mounted) {
         setState(
           () => message = 'Demande enregistrée. Elle attend la validation de l’administration.',
         );
+        _showFormAlert(context, message, success: true);
       }
     } catch (error) {
       if (mounted) {
         setState(
           () => message = error.toString().replaceFirst('Exception: ', ''),
         );
+        _showFormAlert(context, message);
       }
     } finally {
       if (mounted) setState(() => sending = false);
@@ -10871,151 +12663,220 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        widget.kind == 'formation'
-            ? 'Inscription à une formation'
-            : 'Inscription à l’EGC',
+  Widget build(BuildContext context) {
+    final showRegistrationChoices =
+        _hasMemberSession && !_registeringSomeoneElse;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          widget.kind == 'formation'
+              ? 'Inscription à une formation'
+              : 'Inscription à l’EGC',
+        ),
       ),
-    ),
-    body: Form(
-      key: formKey,
-      child: ListView(
-        padding: const EdgeInsets.all(18),
-        children: [
-          const Text(
-            'Quelques informations pour constituer votre dossier.',
-            style: TextStyle(fontSize: 16),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            _onlineSubmissionNote,
-            style: TextStyle(color: Color(0xFF687386), fontSize: 12),
-          ),
-          const SizedBox(height: 18),
-          _textField(controllers['nom']!, 'Nom', validator: requiredValue),
-          _textField(
-            controllers['prenom']!,
-            'Prénom',
-            validator: requiredValue,
-          ),
-          OutlinedButton.icon(
-            onPressed: () async {
-              final now = DateTime.now();
-              final date = await showDatePicker(
-                context: context,
-                initialDate: DateTime(now.year - 10, now.month, now.day),
-                firstDate: DateTime(1900),
-                lastDate: DateTime(now.year - 10, now.month, now.day),
-              );
-              if (date != null) setState(() => birthDate = date);
-            },
-            icon: const Icon(Icons.cake_outlined),
-            label: Text(
-              birthDate == null
-                  ? 'Date de naissance (10 ans minimum)'
-                  : '${birthDate!.day}/${birthDate!.month}/${birthDate!.year}',
-            ),
-          ),
-          _textField(
-            controllers['telephone1']!,
-            'Téléphone',
-            keyboardType: TextInputType.phone,
-            validator: requiredValue,
-          ),
-          _textField(
-            controllers['email']!,
-            'E-mail (facultatif)',
-            keyboardType: TextInputType.emailAddress,
-          ),
-          _textField(
-            controllers['adresse']!,
-            'Adresse',
-            validator: requiredValue,
-          ),
-          _textField(controllers['ville']!, 'Ville', validator: requiredValue),
-          _textField(
-            controllers['arrondissement']!,
-            'Arrondissement / quartier',
-            validator: requiredValue,
-          ),
-          if (widget.kind == 'formation')
-            _textField(
-              controllers['formation']!,
-              'Formation souhaitée',
-              validator: requiredValue,
-            ),
-          if (widget.kind != 'formation') ...[
-            DropdownButtonFormField<String>(
-              initialValue: baptism.isEmpty ? null : baptism,
-              decoration: const InputDecoration(labelText: 'Baptisé(e) ?'),
-              items: const [
-                DropdownMenuItem(value: 'oui', child: Text('Oui')),
-                DropdownMenuItem(value: 'non', child: Text('Non')),
+      body: _loadingMemberContext
+          ? const Center(child: CircularProgressIndicator())
+          : showRegistrationChoices
+          ? ListView(
+              padding: const EdgeInsets.all(18),
+              children: [
+                FilledButton(
+                  key: const ValueKey('registration-register-myself'),
+                  onPressed: sending ? null : _submitForMyself,
+                  child: const Text('M’inscrire'),
+                ),
+                OutlinedButton(
+                  key: const ValueKey('registration-register-someone-else'),
+                  onPressed: sending
+                      ? null
+                      : () => setState(() {
+                          _registeringSomeoneElse = true;
+                          message = '';
+                        }),
+                  child: const Text('Inscrire quelqu’un d’autre'),
+                ),
+                if (sending) const Center(child: CircularProgressIndicator()),
+                if (message.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: Text(message),
+                  ),
               ],
-              onChanged: (value) => setState(() => baptism = value ?? ''),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: status.isEmpty ? null : status,
-              decoration: const InputDecoration(
-                labelText: 'Statut dans l’église',
+            )
+          : Form(
+              key: formKey,
+              child: ListView(
+                padding: const EdgeInsets.all(18),
+                children: [
+                  const Text(
+                    'Quelques informations pour constituer votre dossier.',
+                    style: TextStyle(fontSize: 16),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    _onlineSubmissionNote,
+                    style: TextStyle(color: Color(0xFF687386), fontSize: 12),
+                  ),
+                  const SizedBox(height: 18),
+                  _textField(
+                    controllers['nom']!,
+                    'Nom',
+                    validator: requiredValue,
+                  ),
+                  _textField(
+                    controllers['prenom']!,
+                    'Prénom',
+                    validator: requiredValue,
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final now = DateTime.now();
+                      final date = await showDatePicker(
+                        context: context,
+                        initialDate: DateTime(
+                          now.year - 10,
+                          now.month,
+                          now.day,
+                        ),
+                        firstDate: DateTime(1900),
+                        lastDate: DateTime(now.year - 10, now.month, now.day),
+                      );
+                      if (date != null) setState(() => birthDate = date);
+                    },
+                    icon: const Icon(Icons.cake_outlined),
+                    label: Text(
+                      birthDate == null
+                          ? 'Date de naissance (10 ans minimum)'
+                          : '${birthDate!.day}/${birthDate!.month}/${birthDate!.year}',
+                    ),
+                  ),
+                  _textField(
+                    controllers['telephone1']!,
+                    'Téléphone',
+                    keyboardType: TextInputType.phone,
+                    validator: requiredValue,
+                  ),
+                  _textField(
+                    controllers['email']!,
+                    'E-mail (facultatif)',
+                    keyboardType: TextInputType.emailAddress,
+                  ),
+                  _textField(
+                    controllers['adresse']!,
+                    'Adresse',
+                    validator: requiredValue,
+                  ),
+                  _textField(
+                    controllers['ville']!,
+                    'Ville',
+                    validator: requiredValue,
+                  ),
+                  _textField(
+                    controllers['arrondissement']!,
+                    'Arrondissement / quartier',
+                    validator: requiredValue,
+                  ),
+                  if (widget.kind == 'formation')
+                    _textField(
+                      controllers['formation']!,
+                      'Formation souhaitée',
+                      validator: requiredValue,
+                    ),
+                  if (widget.kind != 'formation') ...[
+                    DropdownButtonFormField<String>(
+                      initialValue: baptism.isEmpty ? null : baptism,
+                      decoration: const InputDecoration(
+                        labelText: 'Baptisé(e) ?',
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 'oui', child: Text('Oui')),
+                        DropdownMenuItem(value: 'non', child: Text('Non')),
+                      ],
+                      onChanged: (value) =>
+                          setState(() => baptism = value ?? ''),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: status.isEmpty ? null : status,
+                      decoration: const InputDecoration(
+                        labelText: 'Statut dans l’église',
+                      ),
+                      items:
+                          const ['Assistant(e)', 'En service', 'En formation']
+                              .map(
+                                (value) => DropdownMenuItem(
+                                  value: value,
+                                  child: Text(value),
+                                ),
+                              )
+                              .toList(),
+                      onChanged: (value) =>
+                          setState(() => status = value ?? ''),
+                    ),
+                    if (status == 'En service') ...[
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        initialValue: service.isEmpty ? null : service,
+                        decoration: const InputDecoration(
+                          labelText: 'Département',
+                        ),
+                        items:
+                            const [
+                                  'Accueil',
+                                  'Chantre',
+                                  'Sonorisation',
+                                  'Sécurité',
+                                  'Logistique',
+                                  'NTIC',
+                                  'Administration',
+                                  'Communication',
+                                  'Traduction',
+                                  'Chef de département',
+                                ]
+                                .map(
+                                  (value) => DropdownMenuItem(
+                                    value: value,
+                                    child: Text(value),
+                                  ),
+                                )
+                                .toList(),
+                        onChanged: (value) =>
+                            setState(() => service = value ?? ''),
+                      ),
+                    ],
+                  ],
+                  if (widget.kind == 'formation' &&
+                      _hasMemberSession &&
+                      !_registeringSomeoneElse &&
+                      profilePhoto == null)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        'La photo de profil de votre compte sera utilisée.',
+                      ),
+                    )
+                  else
+                    _profilePhotoField(
+                      photo: profilePhoto,
+                      onPick: pickProfilePhoto,
+                    ),
+                  const SizedBox(height: 18),
+                  FilledButton(
+                    onPressed: sending ? null : submit,
+                    child: Text(
+                      sending ? 'Envoi en cours…' : 'Envoyer mon inscription',
+                    ),
+                  ),
+                  if (message.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: Text(message),
+                    ),
+                ],
               ),
-              items: const ['Assistant(e)', 'En service', 'En formation']
-                  .map(
-                    (value) =>
-                        DropdownMenuItem(value: value, child: Text(value)),
-                  )
-                  .toList(),
-              onChanged: (value) => setState(() => status = value ?? ''),
             ),
-            if (status == 'En service') ...[
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: service.isEmpty ? null : service,
-                decoration: const InputDecoration(labelText: 'Département'),
-                items:
-                    const [
-                          'Accueil',
-                          'Chantre',
-                          'Sonorisation',
-                          'Sécurité',
-                          'Logistique',
-                          'NTIC',
-                          'Administration',
-                          'Communication',
-                          'Traduction',
-                          'Chef de département',
-                        ]
-                        .map(
-                          (value) => DropdownMenuItem(
-                            value: value,
-                            child: Text(value),
-                          ),
-                        )
-                        .toList(),
-                onChanged: (value) => setState(() => service = value ?? ''),
-              ),
-            ],
-          ],
-          _profilePhotoField(photo: profilePhoto, onPick: pickProfilePhoto),
-          const SizedBox(height: 18),
-          FilledButton(
-            onPressed: sending ? null : submit,
-            child: Text(
-              sending ? 'Envoi en cours…' : 'Envoyer mon inscription',
-            ),
-          ),
-          if (message.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 14),
-              child: Text(message),
-            ),
-        ],
-      ),
-    ),
-  );
+    );
+  }
 }
 
 class PrayerScreen extends StatefulWidget {
@@ -11035,6 +12896,32 @@ class _PrayerScreenState extends State<PrayerScreen> {
   String message = '';
 
   @override
+  void initState() {
+    super.initState();
+    unawaited(_prefillMemberDetails());
+  }
+
+  Future<void> _prefillMemberDetails() async {
+    try {
+      final member = await _loadMemberContext();
+      _prefillMemberField(name, member.profile, 'firstName');
+      if (member.profile?['lastName'] is String && name.text.isNotEmpty) {
+        name.text = '${name.text} ${member.profile!['lastName']}';
+      }
+      _prefillMemberField(phone, member.profile, 'phone');
+    } catch (error, stackTrace) {
+      debugPrint(
+        'Impossible de préremplir la demande de prière : $error\n$stackTrace',
+      );
+      if (mounted) {
+        setState(
+          () => message = 'Impossible de charger votre profil. Vous pouvez saisir vos coordonnées manuellement.',
+        );
+      }
+    }
+  }
+
+  @override
   void dispose() {
     name.dispose();
     phone.dispose();
@@ -11043,11 +12930,16 @@ class _PrayerScreenState extends State<PrayerScreen> {
   }
 
   Future<void> submit() async {
-    if (!formKey.currentState!.validate()) return;
+    if (!formKey.currentState!.validate()) {
+      _showFormAlert(context, 'Veuillez compléter les champs obligatoires.');
+      return;
+    }
     setState(() => sending = true);
     try {
+      final member = await _loadMemberContext();
       await _apiRequest(
         '/api/prayers',
+        headers: member.headers,
         body: {
           'name': name.text.trim(),
           'phone': phone.text.trim(),
@@ -11055,16 +12947,20 @@ class _PrayerScreenState extends State<PrayerScreen> {
           'anonymous': anonymous,
         },
       );
+      if (!mounted) return;
       setState(() {
         message = 'Votre demande a été transmise à l’équipe de prière.';
         request.clear();
       });
+      _showFormAlert(context, message, success: true);
     } catch (error) {
+      if (!mounted) return;
       setState(
         () => message = error.toString().replaceFirst('Exception: ', ''),
       );
+      _showFormAlert(context, message);
     } finally {
-      setState(() => sending = false);
+      if (mounted) setState(() => sending = false);
     }
   }
 
@@ -11239,6 +13135,10 @@ class _GiveScreenState extends State<GiveScreen> {
     super.dispose();
   }
 
+  void _goBack() {
+    _popCurrentRouteOrReturnToPreviousSection(context);
+  }
+
   Future<void> _recordDonation(String method, int amount, String status) async {
     final prefs = await SharedPreferences.getInstance();
     final history = prefs.getStringList('egc_donation_history') ?? [];
@@ -11298,6 +13198,22 @@ class _GiveScreenState extends State<GiveScreen> {
                   begin: Alignment.centerLeft,
                   end: Alignment.centerRight,
                   colors: [Color(0xB8071223), Color(0x75071223)],
+                ),
+              ),
+            ),
+            Positioned(
+              top: 8,
+              left: 8,
+              child: SafeArea(
+                child: IconButton.filledTonal(
+                  key: const ValueKey('donation-back-button'),
+                  tooltip: 'Retour',
+                  onPressed: _goBack,
+                  style: IconButton.styleFrom(
+                    backgroundColor: const Color(0xB3071223),
+                    foregroundColor: egcSoftWhite,
+                  ),
+                  icon: const Icon(Icons.arrow_back),
                 ),
               ),
             ),
@@ -11366,9 +13282,17 @@ class _GiveScreenState extends State<GiveScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Dons et offrandes')),
+      appBar: AppBar(
+        leading: IconButton(
+          key: const ValueKey('donation-back-button'),
+          tooltip: 'Retour',
+          onPressed: _goBack,
+          icon: const Icon(Icons.arrow_back),
+        ),
+        title: const Text('Dons et offrandes'),
+      ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 18, 16, 100),
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
         children: [
           Container(
             height: 300,
@@ -11640,6 +13564,7 @@ class _MobileDonationSheetState extends State<_MobileDonationSheet>
   @override
   void initState() {
     super.initState();
+    unawaited(_prefillMemberDetails());
     cardAnimation = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 7),
@@ -11647,6 +13572,37 @@ class _MobileDonationSheetState extends State<_MobileDonationSheet>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_enableImmersiveSystemUi());
     });
+  }
+
+  Future<void> _prefillMemberDetails() async {
+    try {
+      final member = await _loadMemberContext();
+      final profile = member.profile;
+      if (profile == null) return;
+      _prefillMemberField(name, profile, 'firstName');
+      final firstName = name.text.trim();
+      final lastName = profile['lastName'];
+      if (lastName is String &&
+          lastName.trim().isNotEmpty &&
+          !firstName.contains(lastName.trim())) {
+        name.text = '$firstName ${lastName.trim()}'.trim();
+      }
+      final rawPhone = profile['phone'];
+      if (rawPhone is String && phone.text.isEmpty) {
+        var digits = rawPhone.replaceAll(RegExp(r'\D'), '');
+        if (digits.length == 12 && digits.startsWith('242')) {
+          digits = digits.substring(3);
+        }
+        phone.text = digits;
+      }
+    } catch (error, stackTrace) {
+      debugPrint('Impossible de préremplir le don : $error\n$stackTrace');
+      if (mounted) {
+        setState(
+          () => message = 'Impossible de charger votre profil. Vous pouvez saisir vos coordonnées manuellement.',
+        );
+      }
+    }
   }
 
   @override
@@ -11698,18 +13654,22 @@ class _MobileDonationSheetState extends State<_MobileDonationSheet>
       setState(
         () => message = 'Vérifiez votre nom, votre numéro à 9 chiffres et le montant (minimum 100 FCFA).',
       );
+      _showFormAlert(context, message);
       return;
     }
+    if (!mounted) return;
     setState(() {
       sending = true;
       message = '';
     });
     try {
+      final member = await _loadMemberContext();
       final response = await http.post(
         Uri.parse('$apiUrl/api/pay'),
         headers: {
           'Content-Type': 'application/json',
           'Idempotency-Key': _uuid(),
+          ...member.headers,
         },
         body: jsonEncode({
           'noms_prenoms': name.text.trim(),
@@ -11745,12 +13705,14 @@ class _MobileDonationSheetState extends State<_MobileDonationSheet>
               decoded['message']?.toString() ??
               'Demande enregistrée. Aucun paiement n’a été effectué.',
         );
+        _showFormAlert(context, message, success: true);
       }
     } catch (error) {
       if (mounted) {
         setState(
           () => message = error.toString().replaceFirst('Exception: ', ''),
         );
+        _showFormAlert(context, message);
       }
     } finally {
       if (mounted) setState(() => sending = false);
@@ -12318,6 +14280,34 @@ class _TestimoniesScreenState extends State<TestimoniesScreen> {
   Timer? recordingTimer;
 
   @override
+  void initState() {
+    super.initState();
+    unawaited(_prefillMemberDetails());
+  }
+
+  Future<void> _prefillMemberDetails() async {
+    try {
+      final member = await _loadMemberContext();
+      _prefillMemberField(name, member.profile, 'firstName');
+      final lastName = member.profile?['lastName'];
+      if (lastName is String &&
+          lastName.trim().isNotEmpty &&
+          name.text.trim().isNotEmpty) {
+        name.text = '${name.text.trim()} ${lastName.trim()}';
+      }
+    } catch (error, stackTrace) {
+      debugPrint(
+        'Impossible de préremplir le témoignage : $error\n$stackTrace',
+      );
+      if (mounted) {
+        setState(
+          () => feedback = 'Impossible de charger votre profil. Vous pouvez saisir votre nom manuellement.',
+        );
+      }
+    }
+  }
+
+  @override
   void dispose() {
     recordingTimer?.cancel();
     unawaited(recorder.dispose());
@@ -12414,6 +14404,7 @@ class _TestimoniesScreenState extends State<TestimoniesScreen> {
         () => feedback =
             'Indiquez un titre, un texte ou audio et votre autorisation.',
       );
+      _showFormAlert(context, feedback);
       return;
     }
     setState(() {
@@ -12423,8 +14414,10 @@ class _TestimoniesScreenState extends State<TestimoniesScreen> {
     try {
       final submittedAudioPath = audioPath;
       final mailboxToken = _createFormationStatusToken();
+      final member = await _loadMemberContext();
       final request =
           http.MultipartRequest('POST', Uri.parse('$apiUrl/api/testimonies'))
+            ..headers.addAll(member.headers)
             ..fields.addAll({
               'title': title.text.trim(),
               'name': anonymous ? '' : name.text.trim(),
@@ -12462,6 +14455,7 @@ class _TestimoniesScreenState extends State<TestimoniesScreen> {
           '$error\n$stackTrace',
         );
       }
+      if (!mounted) return;
       setState(() {
         title.clear();
         name.clear();
@@ -12472,16 +14466,19 @@ class _TestimoniesScreenState extends State<TestimoniesScreen> {
             ? 'Merci. Votre témoignage est réservé à l’équipe d’administration.'
             : 'Votre témoignage a bien été envoyé, mais l’accès à votre courrier n’a pas pu être enregistré sur cet appareil.';
       });
+      _showFormAlert(context, feedback, success: mailboxTokenSaved);
       if (submittedAudioPath != null &&
           await File(submittedAudioPath).exists()) {
         await File(submittedAudioPath).delete();
       }
     } catch (error) {
+      if (!mounted) return;
       setState(
         () => feedback = error.toString().replaceFirst('Exception: ', ''),
       );
+      _showFormAlert(context, feedback);
     } finally {
-      setState(() => sending = false);
+      if (mounted) setState(() => sending = false);
     }
   }
 
@@ -12565,6 +14562,127 @@ class VideoArchiveScreen extends StatefulWidget {
 
   @override
   State<VideoArchiveScreen> createState() => _VideoArchiveScreenState();
+}
+
+Widget _youtubeCover(String videoId, {BoxFit fit = BoxFit.cover}) =>
+    CachedNetworkImage(
+      imageUrl: 'https://i.ytimg.com/vi/$videoId/maxresdefault.jpg',
+      fit: fit,
+      placeholder: (_, _) => const ColoredBox(color: egcDeepBlue),
+      errorWidget: (_, _, _) => CachedNetworkImage(
+        imageUrl: 'https://i.ytimg.com/vi/$videoId/hqdefault.jpg',
+        fit: fit,
+        placeholder: (_, _) => const ColoredBox(color: egcDeepBlue),
+        errorWidget: (_, _, _) => const ColoredBox(
+          color: egcDeepBlue,
+          child: Icon(Icons.live_tv, color: Colors.white70, size: 42),
+        ),
+      ),
+    );
+
+DateTime? _videoArchiveDate(Map<String, dynamic> video) =>
+    DateTime.tryParse(video['date']?.toString() ?? '') ??
+    DateTime.tryParse(video['published']?.toString() ?? '');
+
+List<Map<String, dynamic>> selectRecentSundayVideos(
+  List<Map<String, dynamic>> videos, {
+  int limit = 4,
+}) {
+  if (limit <= 0) return [];
+  final ordered = videos.asMap().entries.toList()
+    ..sort((left, right) {
+      final leftDate = _videoArchiveDate(left.value);
+      final rightDate = _videoArchiveDate(right.value);
+      if (leftDate != null && rightDate != null) {
+        final byDate = rightDate.compareTo(leftDate);
+        if (byDate != 0) return byDate;
+      } else if (leftDate != null) {
+        return -1;
+      } else if (rightDate != null) {
+        return 1;
+      }
+      return left.key.compareTo(right.key);
+    });
+
+  final seenSundays = <String>{};
+  final recent = <Map<String, dynamic>>[];
+  for (final entry in ordered) {
+    final sunday = int.tryParse(entry.value['sundayOfMonth']?.toString() ?? '');
+    if (sunday == null || sunday < 1 || sunday > 5) continue;
+
+    final eventDate = _videoArchiveDate(entry.value);
+    if (eventDate == null) continue;
+    final dateKey = eventDate.toIso8601String().substring(0, 10);
+    if (!seenSundays.add(dateKey)) continue;
+    recent.add(entry.value);
+    if (recent.length == limit) break;
+  }
+  return recent;
+}
+
+String _decodeYouTubeXml(String value) => value
+    .replaceAllMapped(RegExp(r'&#x([0-9a-fA-F]+);'), (match) {
+      final codePoint = int.tryParse(match[1]!, radix: 16);
+      return codePoint == null ? match[0]! : String.fromCharCode(codePoint);
+    })
+    .replaceAllMapped(RegExp(r'&#(\d+);'), (match) {
+      final codePoint = int.tryParse(match[1]!);
+      return codePoint == null ? match[0]! : String.fromCharCode(codePoint);
+    })
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&apos;', "'")
+    .replaceAll('&amp;', '&');
+
+List<Map<String, dynamic>> parseYouTubeSundayFeed(String xml) {
+  final videos = <Map<String, dynamic>>[];
+  final seenIds = <String>{};
+  final sundayTitle = RegExp(
+    r'\bdimanche\b|\bculte\b.*\bdimanche\b',
+    caseSensitive: false,
+  );
+  final dateInTitle = RegExp(r'\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b');
+
+  for (final entry in RegExp(
+    r'<entry\b[^>]*>([\s\S]*?)</entry>',
+  ).allMatches(xml)) {
+    final content = entry.group(1)!;
+    String element(String name) {
+      final match = RegExp(
+        '<${RegExp.escape(name)}(?:\\s[^>]*)?>([\\s\\S]*?)</${RegExp.escape(name)}>',
+      ).firstMatch(content);
+      return match == null ? '' : _decodeYouTubeXml(match.group(1)!.trim());
+    }
+
+    final id = element('yt:videoId');
+    final title = element('title');
+    final published = element('published');
+    if (!RegExp(r'^[\w-]{11}$').hasMatch(id) ||
+        !seenIds.add(id) ||
+        !sundayTitle.hasMatch(title)) {
+      continue;
+    }
+
+    final titleDate = dateInTitle.firstMatch(title);
+    final eventDate = titleDate == null
+        ? DateTime.tryParse(published)
+        : DateTime.tryParse(
+            '${titleDate[3]}-${titleDate[2]!.padLeft(2, '0')}-${titleDate[1]!.padLeft(2, '0')}',
+          );
+    if (eventDate == null) continue;
+
+    final date = eventDate.toIso8601String().substring(0, 10);
+    videos.add({
+      'id': id,
+      'title': title,
+      'published': published,
+      'date': date,
+      'sundayOfMonth': (eventDate.day + 6) ~/ 7,
+    });
+  }
+
+  return selectRecentSundayVideos(videos);
 }
 
 class _VideoArchiveScreenState extends State<VideoArchiveScreen> {
@@ -12663,7 +14781,7 @@ class _VideoArchiveScreenState extends State<VideoArchiveScreen> {
           'La réponse des vidéos doit être une liste.',
         );
       }
-      final result = decoded
+      var result = decoded
           .whereType<Map>()
           .map(
             (item) => Map<String, dynamic>.fromEntries(
@@ -12674,11 +14792,37 @@ class _VideoArchiveScreenState extends State<VideoArchiveScreen> {
           )
           .where((item) => item['id']?.toString().isNotEmpty == true)
           .toList();
+      var feedError = '';
+      if (result.isEmpty ||
+          !result.any((video) => _videoArchiveDate(video) != null)) {
+        try {
+          final latestSundays = await _loadRecentSundayFeed();
+          if (latestSundays.isNotEmpty) result = latestSundays;
+        } on Exception catch (error, stackTrace) {
+          debugPrint(
+            'Impossible de charger le flux récent des cultes YouTube : '
+            '$error\n$stackTrace',
+          );
+          feedError = 'Les dernières prédications ne sont pas disponibles pour le moment.';
+          final cachedRecent = selectRecentSundayVideos(cached);
+          if (cachedRecent.any((video) => _videoArchiveDate(video) != null)) {
+            result = cachedRecent;
+          }
+        }
+      }
+      result = selectRecentSundayVideos(result).isEmpty
+          ? result
+          : selectRecentSundayVideos(result);
       await prefs.setString('egc-live-videos', jsonEncode(result));
       if (mounted) {
         setState(() {
-          selectedVideo ??= result.isEmpty ? null : result.first;
-          videosError = '';
+          final recent = selectRecentSundayVideos(result);
+          selectedVideo ??= recent.isNotEmpty
+              ? recent.first
+              : result.isEmpty
+              ? null
+              : result.first;
+          videosError = feedError;
         });
       }
       return result;
@@ -12689,13 +14833,38 @@ class _VideoArchiveScreenState extends State<VideoArchiveScreen> {
       if (mounted) {
         setState(() {
           videosError = 'Connexion indisponible : les quatre dernières prédications sont affichées.';
-          selectedVideo ??= cached.isNotEmpty
+          final recent = selectRecentSundayVideos(cached);
+          selectedVideo ??= recent.isNotEmpty
+              ? recent.first
+              : cached.isNotEmpty
               ? cached.first
               : _fallbackVideos.first;
         });
       }
       return cached.isNotEmpty ? cached : _fallbackVideos;
     }
+  }
+
+  Future<List<Map<String, dynamic>>> _loadRecentSundayFeed() async {
+    final response = await http
+        .get(
+          Uri.https('www.youtube.com', '/feeds/videos.xml', {
+            'channel_id': 'UCQi00Q-CJ5mGtbeMnrlqc4Q',
+          }),
+        )
+        .timeout(const Duration(seconds: 12));
+    if (response.statusCode != 200) {
+      throw HttpException(
+        'Flux YouTube indisponible (HTTP ${response.statusCode}).',
+      );
+    }
+    final recent = parseYouTubeSundayFeed(response.body);
+    if (recent.isEmpty) {
+      throw const FormatException(
+        'Le flux YouTube ne contient aucune prédication récente du dimanche.',
+      );
+    }
+    return recent;
   }
 
   Future<Map<String, dynamic>> _loadLive() async {
@@ -12821,7 +14990,7 @@ class _VideoArchiveScreenState extends State<VideoArchiveScreen> {
           ),
           Positioned(
             top: 10,
-            right: 12,
+            left: 12,
             child: SafeArea(
               child: IconButton.filled(
                 key: const ValueKey('direct-exit-fullscreen'),
@@ -12863,16 +15032,18 @@ class _VideoArchiveScreenState extends State<VideoArchiveScreen> {
                       : const Center(child: CircularProgressIndicator());
                 }
                 final allVideos = videoSnapshot.data!;
-                final replays = allVideos
-                    .where((video) => video['sundayOfMonth'] != null)
-                    .take(4)
-                    .toList();
-                final displayedVideos = replays.isEmpty
-                    ? allVideos.take(4).toList()
-                    : replays;
-                final replay =
-                    selectedVideo ??
-                    (displayedVideos.isEmpty ? null : displayedVideos.first);
+                final replays = selectRecentSundayVideos(allVideos);
+                final displayedVideos = replays;
+                final selectedReplayIsRecent = replays.any(
+                  (video) =>
+                      video['id']?.toString() ==
+                      selectedVideo?['id']?.toString(),
+                );
+                final replay = selectedReplayIsRecent
+                    ? selectedVideo
+                    : replays.isEmpty
+                    ? null
+                    : replays.first;
                 return FutureBuilder<Map<String, dynamic>>(
                   future: live,
                   builder: (context, liveSnapshot) {
@@ -12997,21 +15168,7 @@ class _VideoArchiveScreenState extends State<VideoArchiveScreen> {
                                     videoId: featuredId,
                                   )
                                 else if (featuredId != null)
-                                  CachedNetworkImage(
-                                    imageUrl:
-                                        'https://i.ytimg.com/vi/$featuredId/hqdefault.jpg',
-                                    fit: BoxFit.cover,
-                                    errorWidget: (_, _, _) => const ColoredBox(
-                                      color: egcDeepBlue,
-                                      child: Icon(
-                                        Icons.live_tv,
-                                        color: Colors.white70,
-                                        size: 54,
-                                      ),
-                                    ),
-                                    placeholder: (_, _) =>
-                                        const ColoredBox(color: egcDeepBlue),
-                                  ),
+                                  _youtubeCover(featuredId),
                                 if (playingVideoId != featuredId)
                                   const DecoratedBox(
                                     decoration: BoxDecoration(
@@ -13164,24 +15321,7 @@ class _VideoArchiveScreenState extends State<VideoArchiveScreen> {
                                             child: Stack(
                                               fit: StackFit.expand,
                                               children: [
-                                                CachedNetworkImage(
-                                                  imageUrl:
-                                                      'https://i.ytimg.com/vi/$id/hqdefault.jpg',
-                                                  fit: BoxFit.cover,
-                                                  placeholder: (_, _) =>
-                                                      const ColoredBox(
-                                                        color: egcDeepBlue,
-                                                      ),
-                                                  errorWidget: (_, _, _) =>
-                                                      const ColoredBox(
-                                                        color: egcDeepBlue,
-                                                        child: Icon(
-                                                          Icons.play_circle,
-                                                          color: Colors.white70,
-                                                          size: 36,
-                                                        ),
-                                                      ),
-                                                ),
+                                                _youtubeCover(id),
                                                 const Align(
                                                   alignment:
                                                       Alignment.bottomRight,
@@ -13399,8 +15539,11 @@ class _YoutubeEmbedView extends StatefulWidget {
 
 class _YoutubeEmbedViewState extends State<_YoutubeEmbedView> {
   late final WebViewController _controller;
+  Timer? _readyTimeout;
   bool _isLoading = true;
   bool _hasError = false;
+  bool _isMuted = true;
+  String _selectedQuality = 'Auto';
 
   @override
   void initState() {
@@ -13408,6 +15551,10 @@ class _YoutubeEmbedViewState extends State<_YoutubeEmbedView> {
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(egcDeepBlue)
+      ..addJavaScriptChannel(
+        'EgcYoutubeBridge',
+        onMessageReceived: _onYoutubePlayerMessage,
+      )
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageStarted: (_) {
@@ -13418,11 +15565,9 @@ class _YoutubeEmbedViewState extends State<_YoutubeEmbedView> {
               });
             }
           },
-          onPageFinished: (_) {
-            if (mounted) setState(() => _isLoading = false);
-          },
           onWebResourceError: (error) {
             if (error.isForMainFrame != false && mounted) {
+              _readyTimeout?.cancel();
               setState(() {
                 _isLoading = false;
                 _hasError = true;
@@ -13434,15 +15579,77 @@ class _YoutubeEmbedViewState extends State<_YoutubeEmbedView> {
     unawaited(_loadVideo());
   }
 
-  Future<void> _loadVideo() => _controller.loadRequest(
-    Uri.https('www.youtube.com', '/embed/${widget.videoId}', {
-      'playsinline': '1',
-      'fs': '0',
-      'rel': '0',
-      'origin': Uri.parse(siteUrl).origin,
-    }),
-    headers: {'Referer': '$siteUrl/'},
-  );
+  void _onYoutubePlayerMessage(JavaScriptMessage message) {
+    if (!mounted) return;
+    if (message.message != 'ready' && message.message != 'error') return;
+    _readyTimeout?.cancel();
+    setState(() {
+      _isLoading = false;
+      _hasError = message.message != 'ready';
+    });
+  }
+
+  Future<void> _loadVideo() async {
+    _readyTimeout?.cancel();
+    _readyTimeout = Timer(const Duration(seconds: 20), () {
+      if (!mounted || !_isLoading) return;
+      setState(() {
+        _isLoading = false;
+        _hasError = true;
+      });
+    });
+    try {
+      await _controller.loadHtmlString(
+        _youtubePlayerHtml(widget.videoId),
+        baseUrl: '$siteUrl/',
+      );
+    } on PlatformException catch (error, stackTrace) {
+      debugPrint(
+        'Impossible de charger le lecteur YouTube : $error\n$stackTrace',
+      );
+      if (!mounted) return;
+      _readyTimeout?.cancel();
+      setState(() {
+        _isLoading = false;
+        _hasError = true;
+      });
+    }
+  }
+
+  Future<void> _runYoutubeScript(String script) async {
+    try {
+      await _controller.runJavaScript(script);
+    } on PlatformException catch (error, stackTrace) {
+      debugPrint(
+        'Impossible de configurer le lecteur YouTube : $error\n$stackTrace',
+      );
+    }
+  }
+
+  void _selectQuality(String quality) {
+    setState(() => _selectedQuality = quality);
+    final playerQuality = _youtubeQualityOptions[quality] ?? 'default';
+    unawaited(
+      _runYoutubeScript(
+        "window.egcQuality = ${jsonEncode(playerQuality)};"
+        "if (window.egcPlayer) window.egcPlayer.setPlaybackQuality(window.egcQuality);",
+      ),
+    );
+  }
+
+  void _toggleMute() {
+    final mute = !_isMuted;
+    setState(() => _isMuted = mute);
+    unawaited(
+      _runYoutubeScript(
+        'window.egcMuted = $mute;'
+        'if (window.egcPlayer) {'
+        'if (window.egcMuted) window.egcPlayer.mute();'
+        'else window.egcPlayer.unMute();'
+        '}',
+      ),
+    );
+  }
 
   @override
   void didUpdateWidget(covariant _YoutubeEmbedView oldWidget) {
@@ -13450,8 +15657,16 @@ class _YoutubeEmbedViewState extends State<_YoutubeEmbedView> {
     if (oldWidget.videoId != widget.videoId) {
       _isLoading = true;
       _hasError = false;
+      _isMuted = true;
+      _selectedQuality = 'Auto';
       unawaited(_loadVideo());
     }
+  }
+
+  @override
+  void dispose() {
+    _readyTimeout?.cancel();
+    super.dispose();
   }
 
   @override
@@ -13459,6 +15674,45 @@ class _YoutubeEmbedViewState extends State<_YoutubeEmbedView> {
     fit: StackFit.expand,
     children: [
       WebViewWidget(controller: _controller),
+      if (!_isLoading && !_hasError)
+        Positioned(
+          top: 6,
+          right: 6,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: const Color(0xB3000000),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.only(left: 8),
+                  child: Icon(
+                    Icons.high_quality_outlined,
+                    color: egcSoftWhite,
+                    size: 17,
+                  ),
+                ),
+                YoutubeQualitySelector(
+                  value: _selectedQuality,
+                  dark: true,
+                  onChanged: _selectQuality,
+                ),
+                IconButton(
+                  tooltip: _isMuted ? 'Activer le son' : 'Couper le son',
+                  visualDensity: VisualDensity.compact,
+                  color: egcSoftWhite,
+                  onPressed: _toggleMute,
+                  icon: Icon(
+                    _isMuted ? Icons.volume_off : Icons.volume_up,
+                    size: 19,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       if (_isLoading)
         const Center(child: CircularProgressIndicator(color: Colors.white)),
       if (_hasError)
@@ -13473,7 +15727,7 @@ class _YoutubeEmbedViewState extends State<_YoutubeEmbedView> {
                   style: TextStyle(color: egcSoftWhite),
                 ),
                 TextButton(
-                  onPressed: () => unawaited(_controller.reload()),
+                  onPressed: () => unawaited(_loadVideo()),
                   child: const Text('Réessayer'),
                 ),
                 TextButton.icon(
@@ -13501,6 +15755,60 @@ class _YoutubeEmbedViewState extends State<_YoutubeEmbedView> {
         ),
     ],
   );
+}
+
+String _youtubePlayerHtml(String videoId) {
+  final safeVideoId = jsonEncode(videoId).replaceAll('<', r'\u003C');
+  final safeOrigin = jsonEncode(Uri.parse(siteUrl).origin);
+  return '''
+<!doctype html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <style>
+    html, body, #player { width: 100%; height: 100%; margin: 0; background: #071226; overflow: hidden; }
+  </style>
+</head>
+<body>
+  <div id="player"></div>
+  <script>
+    var egcPlayer = null;
+    var egcQuality = 'default';
+    var egcMuted = true;
+    function onYouTubeIframeAPIReady() {
+      egcPlayer = new YT.Player('player', {
+        width: '100%',
+        height: '100%',
+        videoId: $safeVideoId,
+        playerVars: {
+          autoplay: 0,
+          controls: 1,
+          fs: 0,
+          playsinline: 1,
+          rel: 0,
+          origin: $safeOrigin
+        },
+        events: {
+          onReady: function(event) {
+            if (egcMuted) event.target.mute();
+            else event.target.unMute();
+            event.target.playVideo();
+            if (egcQuality !== 'default') {
+              event.target.setPlaybackQuality(egcQuality);
+            }
+              EgcYoutubeBridge.postMessage('ready');
+            },
+            onError: function() {
+              EgcYoutubeBridge.postMessage('error');
+          }
+        }
+      });
+    }
+  </script>
+  <script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>
+''';
 }
 
 class LocationsScreen extends StatefulWidget {
@@ -13541,7 +15849,6 @@ class _LocationsScreenState extends State<LocationsScreen> {
   String _selectedChurchId = churches.first.$1;
   ({double latitude, double longitude})? _coordinates;
   bool _isLoadingLocation = false;
-  bool _isRouteActive = false;
   String? _locationError;
   int _mapRefreshKey = 0;
 
@@ -13638,22 +15945,76 @@ class _LocationsScreenState extends State<LocationsScreen> {
     }
   }
 
-  String get _mapUrl {
-    final church = _selectedChurch;
+  String get _mapUrl =>
+      'https://maps.google.com/maps?q=${Uri.encodeComponent(_selectedChurch.$4)}&output=embed';
+
+  String get _directionsUrl {
     final coordinates = _coordinates;
-    if (coordinates == null) return '';
-    if (_isRouteActive) {
-      return 'https://maps.google.com/maps?f=d&source=s_d'
-          '&saddr=${coordinates.latitude},${coordinates.longitude}'
-          '&daddr=${Uri.encodeComponent(church.$4)}&dirflg=d&output=embed';
-    }
-    return 'https://maps.google.com/maps?q=${Uri.encodeComponent(church.$4)}&output=embed';
+    return Uri.https('www.google.com', '/maps/dir/', {
+      'api': '1',
+      if (coordinates != null)
+        'origin': '${coordinates.latitude},${coordinates.longitude}',
+      'destination': _selectedChurch.$4,
+      'travelmode': 'driving',
+    }).toString();
   }
 
-  String get _directionsUrl => Uri.https('www.google.com', '/maps/dir/', {
-    'api': '1',
-    'destination': _selectedChurch.$4,
-  }).toString();
+  Future<void> _openChurchDirections() async {
+    final destination = _selectedChurch.$4;
+    final googleMapsAppUrl = Uri.parse(
+      'google.navigation:q=${Uri.encodeComponent(destination)}&mode=d',
+    );
+    var opened = false;
+    try {
+      opened = await launchUrl(
+        googleMapsAppUrl,
+        mode: LaunchMode.externalApplication,
+      );
+    } on PlatformException catch (error, stackTrace) {
+      debugPrint(
+        'Impossible d’ouvrir l’application Google Maps : $error\n$stackTrace',
+      );
+    }
+    if (opened || !mounted) return;
+    try {
+      opened = await launchUrl(
+        Uri.parse(_directionsUrl),
+        mode: LaunchMode.externalApplication,
+      );
+    } on PlatformException catch (error, stackTrace) {
+      debugPrint(
+        'Impossible d’ouvrir l’itinéraire Google Maps dans le navigateur : '
+        '$error\n$stackTrace',
+      );
+    }
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Impossible d’ouvrir Google Maps.')),
+      );
+    }
+  }
+
+  Future<void> _shareChurchLocation() async {
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          title: 'Église Glorieuse du Christ — ${_selectedChurch.$2}',
+          text: _shareMessage,
+        ),
+      );
+    } on PlatformException catch (error, stackTrace) {
+      debugPrint(
+        'Impossible de partager l’emplacement de l’église : '
+        '$error\n$stackTrace',
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Impossible de partager cet emplacement.'),
+        ),
+      );
+    }
+  }
 
   String get _shareMessage {
     final church = _selectedChurch;
@@ -13661,6 +16022,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
       'Église Glorieuse du Christ — ${church.$2}',
       church.$3,
       'République du Congo',
+      'Emplacement Google Maps : ${Uri.https('www.google.com', '/maps/search/', {'api': '1', 'query': church.$4})}',
       'Itinéraire Google Maps : $_directionsUrl',
     ].join('\n');
   }
@@ -13697,7 +16059,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
           Text(
-            'Choisissez une assemblée et découvrez votre itinéraire directement dans l’application.',
+            'Choisissez une assemblée, puis ouvrez son itinéraire dans Google Maps ou partagez son emplacement.',
             style: TextStyle(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
@@ -13726,7 +16088,6 @@ class _LocationsScreenState extends State<LocationsScreen> {
                   borderRadius: BorderRadius.circular(14),
                   onTap: () => setState(() {
                     _selectedChurchId = item.$1;
-                    _isRouteActive = false;
                   }),
                   child: Padding(
                     padding: const EdgeInsets.all(14),
@@ -13857,17 +16218,26 @@ class _LocationsScreenState extends State<LocationsScreen> {
                         const Icon(Icons.my_location, size: 32, color: egcBlue),
                         const SizedBox(height: 8),
                         const Text(
-                          'Activez votre localisation',
+                          'Préparez votre itinéraire',
                           style: TextStyle(fontWeight: FontWeight.w800),
                         ),
                         const SizedBox(height: 5),
                         Text(
-                          'Votre position sert à calculer l’itinéraire vers l’église sélectionnée. La carte s’affiche sans quitter l’application.',
+                          'L’itinéraire s’ouvrira dans Google Maps. Vous pouvez aussi partager l’emplacement de l’église.',
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                         const SizedBox(height: 12),
                         FilledButton.icon(
+                          key: const ValueKey('locations-open-directions'),
+                          onPressed: _openChurchDirections,
+                          icon: const Icon(Icons.directions),
+                          label: const Text(
+                            'Ouvrir l’itinéraire dans Google Maps',
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        FilledButton.tonalIcon(
                           onPressed: _isLoadingLocation ? null : _locateDevice,
                           icon: const Icon(Icons.navigation),
                           label: Text(
@@ -13903,24 +16273,13 @@ class _LocationsScreenState extends State<LocationsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         OutlinedButton.icon(
-                          onPressed: () =>
-                              setState(() => _isRouteActive = true),
+                          key: const ValueKey('locations-open-directions'),
+                          onPressed: _openChurchDirections,
                           icon: const Icon(Icons.directions),
-                          label: Text(
-                            _isRouteActive
-                                ? 'Itinéraire en voiture affiché'
-                                : 'Afficher l’itinéraire',
+                          label: const Text(
+                            'Ouvrir l’itinéraire dans Google Maps',
                           ),
                         ),
-                        if (_isRouteActive)
-                          const Padding(
-                            padding: EdgeInsets.only(top: 5),
-                            child: Text(
-                              'Google Maps affiche la durée estimée directement sur l’itinéraire.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(fontSize: 12),
-                            ),
-                          ),
                         const SizedBox(height: 8),
                         Row(
                           children: [
@@ -13981,6 +16340,12 @@ class _LocationsScreenState extends State<LocationsScreen> {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
+                      OutlinedButton.icon(
+                        key: const ValueKey('locations-share-native'),
+                        onPressed: _shareChurchLocation,
+                        icon: const Icon(Icons.share_outlined),
+                        label: const Text('Partager'),
+                      ),
                       OutlinedButton.icon(
                         key: const ValueKey('locations-share-whatsapp'),
                         onPressed: () => _launchChurchShare(
@@ -14147,7 +16512,9 @@ class _FullscreenChurchMap extends StatelessWidget {
 }
 
 class VisitScreen extends StatefulWidget {
-  const VisitScreen({super.key});
+  const VisitScreen({super.key, this.isMemberConnected = false});
+
+  final bool isMemberConnected;
 
   @override
   State<VisitScreen> createState() => _VisitScreenState();
@@ -14164,7 +16531,19 @@ class _VisitScreenState extends State<VisitScreen> {
   bool firstVisit = true;
   bool consent = false;
   bool sending = false;
+  bool _isConnectedMember = false;
   String feedback = '';
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _isConnectedMember =
+        widget.isMemberConnected ||
+        (context
+                .findAncestorStateOfType<_HomeShellState>()
+                ?._memberSessionPresent ??
+            false);
+  }
 
   @override
   void dispose() {
@@ -14180,10 +16559,12 @@ class _VisitScreenState extends State<VisitScreen> {
         () => feedback =
             'Choisissez une date et acceptez le traitement des informations.',
       );
+      _showFormAlert(context, feedback);
       return;
     }
     setState(() => sending = true);
     try {
+      final member = await _loadMemberContext();
       await _apiRequest(
         '/api/visits',
         body: {
@@ -14196,22 +16577,33 @@ class _VisitScreenState extends State<VisitScreen> {
           'needs': needs.text.trim(),
           'consent': consent,
         },
+        headers: member.headers,
       );
+      if (!mounted) return;
       setState(
         () => feedback = 'Merci ! Quelqu’un de l’équipe vous contactera pour préparer votre accueil.',
       );
+      _showFormAlert(context, feedback, success: true);
     } catch (error) {
+      if (!mounted) return;
       setState(
         () => feedback = error.toString().replaceFirst('Exception: ', ''),
       );
+      _showFormAlert(context, feedback);
     } finally {
-      setState(() => sending = false);
+      if (mounted) setState(() => sending = false);
     }
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Planifier ma visite')),
+    appBar: AppBar(
+      title: Text(
+        _isConnectedMember
+            ? 'Planifier la visite de quelqu’un d’autre'
+            : 'Planifier ma visite',
+      ),
+    ),
     body: Form(
       key: key,
       child: ListView(
@@ -14223,8 +16615,10 @@ class _VisitScreenState extends State<VisitScreen> {
             fit: BoxFit.cover,
           ),
           const SizedBox(height: 14),
-          const Text(
-            'Planifie ta visite, on t’attend.',
+          Text(
+            _isConnectedMember
+                ? 'Planifiez la visite d’une autre personne.'
+                : 'Planifie ta visite, on t’attend.',
             style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
           ),
           const Text('Culte chaque dimanche à 9 h · Dix Maisons, Brazzaville'),
@@ -14236,13 +16630,15 @@ class _VisitScreenState extends State<VisitScreen> {
           const SizedBox(height: 12),
           _textField(
             firstName,
-            'Prénom',
+            _isConnectedMember ? 'Prénom de la personne' : 'Prénom',
             validator: (v) =>
                 (v == null || v.trim().isEmpty) ? 'Obligatoire' : null,
           ),
           _textField(
             contact,
-            'E-mail ou téléphone',
+            _isConnectedMember
+                ? 'E-mail ou téléphone de la personne'
+                : 'E-mail ou téléphone',
             validator: (v) =>
                 (v == null || v.trim().length < 5) ? 'Contact invalide' : null,
           ),
@@ -14287,8 +16683,10 @@ class _VisitScreenState extends State<VisitScreen> {
             contentPadding: EdgeInsets.zero,
             value: consent,
             onChanged: (value) => setState(() => consent = value ?? false),
-            title: const Text(
-              'J’autorise l’équipe à me contacter au sujet de cette visite.',
+            title: Text(
+              _isConnectedMember
+                  ? 'La personne inscrite autorise l’équipe à la contacter au sujet de cette visite.'
+                  : 'J’autorise l’équipe à me contacter au sujet de cette visite.',
             ),
           ),
           FilledButton(
@@ -14635,7 +17033,7 @@ class _ReadingPlanScreenState extends State<ReadingPlanScreen> {
                     if (completed.isNotEmpty) ...[
                       const SizedBox(height: 3),
                       Text(
-                        '${(progress * 100).toStringAsFixed(0)} %',
+                        '${(progress * 100).toStringAsFixed(1).replaceFirst('.', ',')} %',
                         style: const TextStyle(
                           color: egcSoftWhite,
                           fontWeight: FontWeight.w800,
@@ -16895,7 +19293,9 @@ class _AnnouncementSearchScreenState extends State<AnnouncementSearchScreen> {
 }
 
 class VisitorJourneyScreen extends StatelessWidget {
-  const VisitorJourneyScreen({super.key});
+  const VisitorJourneyScreen({super.key, this.isMemberConnected = false});
+
+  final bool isMemberConnected;
 
   static const steps = [
     (
@@ -16916,69 +19316,93 @@ class VisitorJourneyScreen extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Votre parcours d’intégration')),
-    body: ListView(
-      padding: const EdgeInsets.all(18),
-      children: [
-        const Text(
-          'NOUVEAU CHEZ NOUS',
-          style: TextStyle(color: egcGold, fontWeight: FontWeight.w800),
+  Widget build(BuildContext context) {
+    final isConnectedMember =
+        isMemberConnected ||
+        (context
+                .findAncestorStateOfType<_HomeShellState>()
+                ?._memberSessionPresent ??
+            false);
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          key: const ValueKey('visitor-journey-back-button'),
+          tooltip: 'Retour',
+          onPressed: () => _popCurrentRouteOrReturnToPreviousSection(context),
+          icon: const Icon(Icons.arrow_back),
         ),
-        const SizedBox(height: 8),
-        const Text(
-          'Votre parcours d’intégration',
-          style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 12),
-        FilledButton(
-          key: const ValueKey('visitor-plan-visit'),
-          onPressed: () => _openFeature(context, 'plan-visit'),
-          child: const Text('Prévenir l’équipe de ma visite'),
-        ),
-        const SizedBox(height: 8),
-        for (var i = 0; i < steps.length; i++)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '0${i + 1}',
-                    style: const TextStyle(
-                      color: egcGold,
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  Icon(steps[i].$3, color: const Color(0xFF173B70), size: 28),
-                  const SizedBox(height: 8),
-                  Text(
-                    steps[i].$1,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(steps[i].$2),
-                ],
-              ),
+        title: const Text('Votre parcours d’intégration'),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          const Text(
+            'NOUVEAU CHEZ NOUS',
+            style: TextStyle(color: egcGold, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Votre parcours d’intégration',
+            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 12),
+          FilledButton(
+            key: const ValueKey('visitor-plan-visit'),
+            onPressed: () => _openFeature(
+              context,
+              'plan-visit',
+              isMemberConnected: isConnectedMember,
+            ),
+            child: Text(
+              isConnectedMember
+                  ? 'Planifier la visite de quelqu’un d’autre'
+                  : 'Prévenir l’équipe de ma visite',
             ),
           ),
-        const SizedBox(height: 8),
-        OutlinedButton(
-          onPressed: () => _openFeature(context, 'registration'),
-          child: const Text('Faire une demande d’inscription'),
-        ),
-        OutlinedButton(
-          onPressed: () => _openFeature(context, 'terms'),
-          child: const Text('Conditions générales d’utilisation'),
-        ),
-      ],
-    ),
-  );
+          const SizedBox(height: 8),
+          for (var i = 0; i < steps.length; i++)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '0${i + 1}',
+                      style: const TextStyle(
+                        color: egcGold,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Icon(steps[i].$3, color: const Color(0xFF173B70), size: 28),
+                    const SizedBox(height: 8),
+                    Text(
+                      steps[i].$1,
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(steps[i].$2),
+                  ],
+                ),
+              ),
+            ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: () => _openFeature(context, 'registration'),
+            child: const Text('Faire une demande d’inscription'),
+          ),
+          OutlinedButton(
+            onPressed: () => _openFeature(context, 'terms'),
+            child: const Text('Conditions générales d’utilisation'),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class MemberLoginScreen extends StatefulWidget {
@@ -16997,6 +19421,12 @@ class _MemberLoginScreenState extends State<MemberLoginScreen> {
   bool _busy = false;
   bool _passwordVisible = false;
   bool _confirmPasswordVisible = false;
+  static const _heroMessages = [
+    'Connectez-vous pour accéder à toute la plateforme mobile de l’Église Glorieuse du Christ.',
+    'Cette année, le Seigneur nous emmène à croître jusqu’à manifester Christ dans sa plénitude.',
+  ];
+  Timer? _heroMessageTimer;
+  int _heroMessageIndex = 0;
   final identifier = TextEditingController();
   final password = TextEditingController();
   final confirmPassword = TextEditingController();
@@ -17009,7 +19439,23 @@ class _MemberLoginScreenState extends State<MemberLoginScreen> {
   String feedback = '';
 
   @override
+  void initState() {
+    super.initState();
+    _heroMessageTimer = Timer.periodic(const Duration(seconds: 7), (_) {
+      if (!mounted ||
+          MediaQuery.disableAnimationsOf(context) ||
+          !_EgcAppSettingsScope.of(context).carouselTextAnimationEnabled) {
+        return;
+      }
+      setState(() {
+        _heroMessageIndex = (_heroMessageIndex + 1) % _heroMessages.length;
+      });
+    });
+  }
+
+  @override
   void dispose() {
+    _heroMessageTimer?.cancel();
     identifier.dispose();
     password.dispose();
     confirmPassword.dispose();
@@ -17173,10 +19619,12 @@ class _MemberLoginScreenState extends State<MemberLoginScreen> {
             ? 'Les deux mots de passe ne correspondent pas.'
             : 'Saisissez votre nom, prénom, numéro et un mot de passe de 8 caractères avec une lettre et un chiffre.',
       );
+      _showFormAlert(context, feedback);
       return;
     }
     if (_profilePhoto == null) {
       setState(() => feedback = 'Ajoutez une photo de profil pour continuer.');
+      _showFormAlert(context, feedback);
       return;
     }
     setState(() {
@@ -17205,12 +19653,14 @@ class _MemberLoginScreenState extends State<MemberLoginScreen> {
           _profilePhoto = null;
           feedback = 'Votre inscription a été envoyée. Elle sera disponible après validation par l’administration.';
         });
+        _showFormAlert(context, feedback, success: true);
       }
     } catch (error) {
       if (mounted) {
         setState(
           () => feedback = error.toString().replaceFirst('Exception: ', ''),
         );
+        _showFormAlert(context, feedback);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -17227,468 +19677,529 @@ class _MemberLoginScreenState extends State<MemberLoginScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color(0xFF197FC5),
-    body: LayoutBuilder(
-      builder: (context, constraints) {
-        final heroHeight = (constraints.maxHeight * 0.35)
-            .clamp(250.0, 310.0)
-            .toDouble();
-        return Stack(
-          children: [
-            const Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF36A6E5), Color(0xFF1564B2)],
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final settings = _EgcAppSettingsScope.of(context);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final compactHeader = constraints.maxHeight < 740;
+          final heroHeight = (constraints.maxHeight * 0.35)
+              .clamp(250.0, 310.0)
+              .toDouble();
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: isDark
+                          ? [const Color(0xFF173B70), const Color(0xFF0A1624)]
+                          : [const Color(0xFF1564B2), const Color(0xFF173B70)],
+                    ),
                   ),
                 ),
               ),
-            ),
-            Positioned(
-              top: 24,
-              right: -74,
-              child: Container(
-                width: 230,
-                height: 230,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.06),
-                  shape: BoxShape.circle,
+              Positioned(
+                top: 24,
+                right: -74,
+                child: Container(
+                  width: 230,
+                  height: 230,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.06),
+                    shape: BoxShape.circle,
+                  ),
                 ),
               ),
-            ),
-            Positioned(
-              left: -118,
-              top: heroHeight * 0.3,
-              child: Container(
-                width: 220,
-                height: 220,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.045),
-                  shape: BoxShape.circle,
+              Positioned(
+                left: -118,
+                top: heroHeight * 0.3,
+                child: Container(
+                  width: 220,
+                  height: 220,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.045),
+                    shape: BoxShape.circle,
+                  ),
                 ),
               ),
-            ),
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              height: heroHeight,
-              child: SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 34),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: IconButton(
-                          key: const ValueKey('member-login-back'),
-                          onPressed: () => _goBack(context),
-                          icon: const Icon(
-                            Icons.chevron_left,
-                            color: Colors.white,
-                            size: 23,
-                          ),
-                          style: IconButton.styleFrom(
-                            backgroundColor: Colors.white.withValues(
-                              alpha: 0.13,
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: heroHeight,
+                child: SafeArea(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      18,
+                      8,
+                      18,
+                      compactHeader ? 20 : 34,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: IconButton(
+                            key: const ValueKey('member-login-back'),
+                            onPressed: () => _goBack(context),
+                            icon: const Icon(
+                              Icons.chevron_left,
+                              color: Colors.white,
+                              size: 23,
                             ),
-                            minimumSize: const Size(40, 40),
+                            style: IconButton.styleFrom(
+                              backgroundColor: Colors.white.withValues(
+                                alpha: 0.13,
+                              ),
+                              minimumSize: const Size(40, 40),
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 20),
-                      Image.asset(
-                        'assets/images/logoNew-transparent.png',
-                        width: 56,
-                        height: 48,
-                        fit: BoxFit.contain,
-                      ),
-                      const SizedBox(height: 9),
-                      const Text(
-                        'Rejoignez la communauté de l’Église Glorieuse du Christ',
-                        textAlign: TextAlign.center,
+                        SizedBox(height: compactHeader ? 8 : 14),
+                        Image.asset(
+                          'assets/images/logoNew-transparent.png',
+                          width: compactHeader ? 48 : 56,
+                          height: compactHeader ? 42 : 48,
+                          fit: BoxFit.contain,
+                        ),
+                        SizedBox(height: compactHeader ? 6 : 9),
+                        AnimatedSwitcher(
+                          duration:
+                              settings.carouselTextAnimationEnabled &&
+                                  !reduceMotion
+                              ? const Duration(milliseconds: 600)
+                              : Duration.zero,
+                          transitionBuilder: (child, animation) {
+                            final slide = animation.drive(
+                              Tween<Offset>(
+                                begin: const Offset(0, 0.14),
+                                end: Offset.zero,
+                              ),
+                            );
+                            return FadeTransition(
+                              opacity: animation,
+                              child: SlideTransition(
+                                position: slide,
+                                child: child,
+                              ),
+                            );
+                          },
+                          child: _CarouselWritingText(
+                            _heroMessages[_heroMessageIndex],
+                            key: ValueKey(
+                              'member-login-hero-message-$_heroMessageIndex',
+                            ),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: egcSoftWhite,
+                              fontSize: compactHeader ? 16 : 17,
+                              height: 1.15,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: heroHeight - 28,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: Container(
+                  key: const ValueKey('member-login-form-surface'),
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(30),
+                    ),
+                  ),
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(22, 26, 22, 30),
+                    children: [
+                      Text(
+                        'ESPACE MEMBRE',
                         style: TextStyle(
-                          color: egcSoftWhite,
-                          fontSize: 20,
-                          height: 1.15,
+                          color: colors.primary,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.2,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        _claimMode
+                            ? 'Activer mon compte'
+                            : _firstAccessMode
+                            ? 'Premier accès membre'
+                            : _registerMode
+                            ? 'Créer mon compte'
+                            : 'Se connecter',
+                        style: TextStyle(
+                          color: colors.onSurface,
+                          fontSize: 24,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
+                      const SizedBox(height: 6),
+                      Text(
+                        _claimMode
+                            ? 'Créez un mot de passe et ajoutez votre photo de profil.'
+                            : _firstAccessMode
+                            ? 'Veuillez copier le code envoyé par l’administration.'
+                            : _registerMode
+                            ? 'Votre demande sera examinée par l’administration.'
+                            : 'Utilisez votre numéro ou e-mail. Pour un premier accès, saisissez uniquement le nom de compte remis par l’administration.',
+                        style: TextStyle(
+                          color: colors.onSurfaceVariant,
+                          fontSize: 12,
+                          height: 1.45,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      if (_claimMode)
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              'Nom de compte : ${identifier.text}',
+                              style: TextStyle(
+                                color: colors.onSurface,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            if (_claimName.isNotEmpty)
+                              Text(
+                                'Compte de $_claimName',
+                                style: TextStyle(
+                                  color: colors.onSurfaceVariant,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            TextButton(
+                              onPressed: _busy
+                                  ? null
+                                  : () => setState(() {
+                                      _claimMode = false;
+                                      _claimName = '';
+                                      password.clear();
+                                      confirmPassword.clear();
+                                      _passwordVisible = false;
+                                      _confirmPasswordVisible = false;
+                                      _profilePhoto = null;
+                                      feedback = '';
+                                    }),
+                              child: const Text(
+                                'Utiliser un autre identifiant',
+                              ),
+                            ),
+                          ],
+                        )
+                      else if (!_firstAccessMode)
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: _busy
+                                    ? null
+                                    : () => setState(() {
+                                        _registerMode = false;
+                                        _firstAccessMode = false;
+                                        password.clear();
+                                        confirmPassword.clear();
+                                        _passwordVisible = false;
+                                        _confirmPasswordVisible = false;
+                                        _profilePhoto = null;
+                                        feedback = '';
+                                      }),
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor: !_registerMode
+                                      ? colors.primary
+                                      : colors.surface,
+                                  foregroundColor: !_registerMode
+                                      ? colors.onPrimary
+                                      : colors.onSurface,
+                                  side: BorderSide(
+                                    color: colors.outlineVariant,
+                                  ),
+                                ),
+                                child: const Text('Connexion'),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: OutlinedButton(
+                                key: const ValueKey('member-login-register'),
+                                onPressed: _busy
+                                    ? null
+                                    : () => setState(() {
+                                        _registerMode = true;
+                                        _firstAccessMode = false;
+                                        password.clear();
+                                        confirmPassword.clear();
+                                        _passwordVisible = false;
+                                        _confirmPasswordVisible = false;
+                                        _profilePhoto = null;
+                                        feedback = '';
+                                      }),
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor: _registerMode
+                                      ? colors.primary
+                                      : colors.surface,
+                                  foregroundColor: _registerMode
+                                      ? colors.onPrimary
+                                      : colors.onSurface,
+                                  side: BorderSide(
+                                    color: colors.outlineVariant,
+                                  ),
+                                ),
+                                child: const Text('Inscription'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      const SizedBox(height: 14),
+                      if (_registerMode) ...[
+                        TextField(
+                          controller: firstName,
+                          textCapitalization: TextCapitalization.words,
+                          decoration: const InputDecoration(hintText: 'Prénom'),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: lastName,
+                          textCapitalization: TextCapitalization.words,
+                          decoration: const InputDecoration(hintText: 'Nom'),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      if (!_claimMode)
+                        TextField(
+                          key: ValueKey(
+                            _registerMode
+                                ? 'member-register-phone'
+                                : 'member-login-phone',
+                          ),
+                          controller: _registerMode ? phone : identifier,
+                          keyboardType: _registerMode
+                              ? TextInputType.phone
+                              : TextInputType.text,
+                          decoration: InputDecoration(
+                            hintText: _registerMode
+                                ? 'Numéro avec indicatif : +242...'
+                                : _firstAccessMode
+                                ? 'Code EGC envoyé par l’administration'
+                                : 'Téléphone, e-mail ou nom de compte',
+                            filled: true,
+                            fillColor: isDark
+                                ? colors.surfaceContainerHigh
+                                : colors.surface,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 15,
+                              vertical: 14,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: BorderSide(
+                                color: colors.outlineVariant,
+                              ),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: BorderSide(
+                                color: colors.outlineVariant,
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (_registerMode) ...[
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: email,
+                          keyboardType: TextInputType.emailAddress,
+                          decoration: const InputDecoration(
+                            hintText: 'Adresse e-mail (facultative)',
+                          ),
+                        ),
+                      ],
+                      if (!_firstAccessMode || _claimMode) ...[
+                        const SizedBox(height: 10),
+                        TextField(
+                          key: const ValueKey('member-account-password'),
+                          controller: password,
+                          obscureText: !_passwordVisible,
+                          decoration: InputDecoration(
+                            hintText: _registerMode || _claimMode
+                                ? 'Créer un mot de passe (8 caractères minimum)'
+                                : 'Mot de passe (8 caractères minimum)',
+                            suffixIcon: IconButton(
+                              key: const ValueKey(
+                                'member-account-password-visibility',
+                              ),
+                              tooltip: _passwordVisible
+                                  ? 'Masquer le mot de passe'
+                                  : 'Afficher le mot de passe',
+                              onPressed: () => setState(
+                                () => _passwordVisible = !_passwordVisible,
+                              ),
+                              icon: Icon(
+                                _passwordVisible
+                                    ? Icons.visibility_off
+                                    : Icons.visibility,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (_registerMode || _claimMode) ...[
+                        const SizedBox(height: 10),
+                        TextField(
+                          key: const ValueKey(
+                            'member-account-password-confirm',
+                          ),
+                          controller: confirmPassword,
+                          obscureText: !_confirmPasswordVisible,
+                          decoration: InputDecoration(
+                            hintText: 'Confirmer le mot de passe',
+                            suffixIcon: IconButton(
+                              key: const ValueKey(
+                                'member-account-password-confirm-visibility',
+                              ),
+                              tooltip: _confirmPasswordVisible
+                                  ? 'Masquer le mot de passe'
+                                  : 'Afficher le mot de passe',
+                              onPressed: () => setState(
+                                () => _confirmPasswordVisible =
+                                    !_confirmPasswordVisible,
+                              ),
+                              icon: Icon(
+                                _confirmPasswordVisible
+                                    ? Icons.visibility_off
+                                    : Icons.visibility,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        _profilePhotoField(
+                          photo: _profilePhoto,
+                          onPick: _pickProfilePhoto,
+                        ),
+                      ],
+                      const SizedBox(height: 14),
+                      FilledButton(
+                        key: const ValueKey('member-login-continue'),
+                        onPressed: _busy
+                            ? null
+                            : () => _claimMode
+                                  ? _activateMemberAccount()
+                                  : _firstAccessMode
+                                  ? _startMemberClaim()
+                                  : _registerMode
+                                  ? _register()
+                                  : _login(),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: colors.primary,
+                          foregroundColor: colors.onPrimary,
+                          minimumSize: const Size.fromHeight(48),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: Text(
+                          _busy
+                              ? 'Veuillez patienter…'
+                              : _claimMode
+                              ? 'Activer mon compte'
+                              : _firstAccessMode
+                              ? 'Vérifier le code'
+                              : _registerMode
+                              ? 'Envoyer ma demande'
+                              : 'Continuer',
+                        ),
+                      ),
+                      if (!_registerMode &&
+                          !_claimMode &&
+                          !_firstAccessMode) ...[
+                        const SizedBox(height: 8),
+                        OutlinedButton(
+                          key: const ValueKey('member-login-one-click'),
+                          onPressed: _busy
+                              ? null
+                              : () => setState(() {
+                                  _firstAccessMode = true;
+                                  identifier.clear();
+                                  password.clear();
+                                  confirmPassword.clear();
+                                  _passwordVisible = false;
+                                  _confirmPasswordVisible = false;
+                                  feedback = '';
+                                }),
+                          child: const Text('Se connecter en un clic'),
+                        ),
+                      ],
+                      if (_firstAccessMode && !_claimMode)
+                        TextButton(
+                          key: const ValueKey('member-login-first-access-back'),
+                          onPressed: _busy
+                              ? null
+                              : () => setState(() {
+                                  _firstAccessMode = false;
+                                  identifier.clear();
+                                  feedback = '';
+                                }),
+                          child: const Text('Retour à la connexion'),
+                        ),
+                      TextButton(
+                        onPressed: () => _openFeature(context, 'terms'),
+                        child: const Text(
+                          'Consulter les conditions générales d’utilisation',
+                        ),
+                      ),
+                      if (feedback.isNotEmpty)
+                        Container(
+                          key: const ValueKey('member-login-feedback'),
+                          margin: const EdgeInsets.only(top: 14),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? const Color(0xFF392D17)
+                                : const Color(0xFFFFF6E5),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            feedback,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: isDark
+                                  ? const Color(0xFFF2D28B)
+                                  : const Color(0xFF785B20),
+                              fontSize: 12,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
               ),
-            ),
-            Positioned(
-              top: heroHeight - 28,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: Container(
-                decoration: const BoxDecoration(
-                  color: Color(0xFFFCFCFE),
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
-                ),
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(22, 26, 22, 30),
-                  children: [
-                    const Text(
-                      'ESPACE MEMBRE',
-                      style: TextStyle(
-                        color: Color(0xFF3B91C7),
-                        fontSize: 9,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.2,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      _claimMode
-                          ? 'Activer mon compte'
-                          : _firstAccessMode
-                          ? 'Premier accès membre'
-                          : _registerMode
-                          ? 'Créer mon compte'
-                          : 'Se connecter',
-                      style: TextStyle(
-                        color: Color(0xFF182A49),
-                        fontSize: 24,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      _claimMode
-                          ? 'Créez un mot de passe et ajoutez votre photo de profil.'
-                          : _firstAccessMode
-                          ? 'Veuillez copier le code envoyé par l’administration.'
-                          : _registerMode
-                          ? 'Votre demande sera examinée par l’administration.'
-                          : 'Utilisez votre numéro ou e-mail. Pour un premier accès, saisissez uniquement le nom de compte remis par l’administration.',
-                      style: TextStyle(
-                        color: Color(0xFF868C98),
-                        fontSize: 12,
-                        height: 1.45,
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    if (_claimMode)
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            'Nom de compte : ${identifier.text}',
-                            style: const TextStyle(
-                              color: Color(0xFF182A49),
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          if (_claimName.isNotEmpty)
-                            Text(
-                              'Compte de $_claimName',
-                              style: const TextStyle(
-                                color: Color(0xFF868C98),
-                                fontSize: 12,
-                              ),
-                            ),
-                          TextButton(
-                            onPressed: _busy
-                                ? null
-                                : () => setState(() {
-                                    _claimMode = false;
-                                    _claimName = '';
-                                    password.clear();
-                                    confirmPassword.clear();
-                                    _passwordVisible = false;
-                                    _confirmPasswordVisible = false;
-                                    _profilePhoto = null;
-                                    feedback = '';
-                                  }),
-                            child: const Text('Utiliser un autre identifiant'),
-                          ),
-                        ],
-                      )
-                    else if (!_firstAccessMode)
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: _busy
-                                  ? null
-                                  : () => setState(() {
-                                      _registerMode = false;
-                                      _firstAccessMode = false;
-                                      password.clear();
-                                      confirmPassword.clear();
-                                      _passwordVisible = false;
-                                      _confirmPasswordVisible = false;
-                                      _profilePhoto = null;
-                                      feedback = '';
-                                    }),
-                              style: OutlinedButton.styleFrom(
-                                backgroundColor: !_registerMode
-                                    ? const Color(0xFF218DD9)
-                                    : Colors.white,
-                                foregroundColor: !_registerMode
-                                    ? Colors.white
-                                    : const Color(0xFF3A4658),
-                              ),
-                              child: const Text('Connexion'),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: OutlinedButton(
-                              key: const ValueKey('member-login-register'),
-                              onPressed: _busy
-                                  ? null
-                                  : () => setState(() {
-                                      _registerMode = true;
-                                      _firstAccessMode = false;
-                                      password.clear();
-                                      confirmPassword.clear();
-                                      _passwordVisible = false;
-                                      _confirmPasswordVisible = false;
-                                      _profilePhoto = null;
-                                      feedback = '';
-                                    }),
-                              style: OutlinedButton.styleFrom(
-                                backgroundColor: _registerMode
-                                    ? const Color(0xFF218DD9)
-                                    : Colors.white,
-                                foregroundColor: _registerMode
-                                    ? Colors.white
-                                    : const Color(0xFF3A4658),
-                              ),
-                              child: const Text('Inscription'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    const SizedBox(height: 14),
-                    if (_registerMode) ...[
-                      TextField(
-                        controller: firstName,
-                        textCapitalization: TextCapitalization.words,
-                        decoration: const InputDecoration(hintText: 'Prénom'),
-                      ),
-                      const SizedBox(height: 10),
-                      TextField(
-                        controller: lastName,
-                        textCapitalization: TextCapitalization.words,
-                        decoration: const InputDecoration(hintText: 'Nom'),
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-                    if (!_claimMode)
-                      TextField(
-                        key: ValueKey(
-                          _registerMode
-                              ? 'member-register-phone'
-                              : 'member-login-phone',
-                        ),
-                        controller: _registerMode ? phone : identifier,
-                        keyboardType: _registerMode
-                            ? TextInputType.phone
-                            : TextInputType.text,
-                        decoration: InputDecoration(
-                          hintText: _registerMode
-                              ? 'Numéro avec indicatif : +242...'
-                              : _firstAccessMode
-                              ? 'Code EGC envoyé par l’administration'
-                              : 'Téléphone, e-mail ou nom de compte',
-                          filled: true,
-                          fillColor: Theme.of(context).colorScheme.surface,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 15,
-                            vertical: 14,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: const BorderSide(
-                              color: Color(0xFFE7EAF0),
-                            ),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: const BorderSide(
-                              color: Color(0xFFE7EAF0),
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (_registerMode) ...[
-                      const SizedBox(height: 10),
-                      TextField(
-                        controller: email,
-                        keyboardType: TextInputType.emailAddress,
-                        decoration: const InputDecoration(
-                          hintText: 'Adresse e-mail (facultative)',
-                        ),
-                      ),
-                    ],
-                    if (!_firstAccessMode || _claimMode) ...[
-                      const SizedBox(height: 10),
-                      TextField(
-                        key: const ValueKey('member-account-password'),
-                        controller: password,
-                        obscureText: !_passwordVisible,
-                        decoration: InputDecoration(
-                          hintText: _registerMode || _claimMode
-                              ? 'Créer un mot de passe (8 caractères minimum)'
-                              : 'Mot de passe (8 caractères minimum)',
-                          suffixIcon: IconButton(
-                            key: const ValueKey(
-                              'member-account-password-visibility',
-                            ),
-                            tooltip: _passwordVisible
-                                ? 'Masquer le mot de passe'
-                                : 'Afficher le mot de passe',
-                            onPressed: () => setState(
-                              () => _passwordVisible = !_passwordVisible,
-                            ),
-                            icon: Icon(
-                              _passwordVisible
-                                  ? Icons.visibility_off
-                                  : Icons.visibility,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                    if (_registerMode || _claimMode) ...[
-                      const SizedBox(height: 10),
-                      TextField(
-                        key: const ValueKey('member-account-password-confirm'),
-                        controller: confirmPassword,
-                        obscureText: !_confirmPasswordVisible,
-                        decoration: InputDecoration(
-                          hintText: 'Confirmer le mot de passe',
-                          suffixIcon: IconButton(
-                            key: const ValueKey(
-                              'member-account-password-confirm-visibility',
-                            ),
-                            tooltip: _confirmPasswordVisible
-                                ? 'Masquer le mot de passe'
-                                : 'Afficher le mot de passe',
-                            onPressed: () => setState(
-                              () => _confirmPasswordVisible =
-                                  !_confirmPasswordVisible,
-                            ),
-                            icon: Icon(
-                              _confirmPasswordVisible
-                                  ? Icons.visibility_off
-                                  : Icons.visibility,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      _profilePhotoField(
-                        photo: _profilePhoto,
-                        onPick: _pickProfilePhoto,
-                      ),
-                    ],
-                    const SizedBox(height: 14),
-                    FilledButton(
-                      key: const ValueKey('member-login-continue'),
-                      onPressed: _busy
-                          ? null
-                          : () => _claimMode
-                                ? _activateMemberAccount()
-                                : _firstAccessMode
-                                ? _startMemberClaim()
-                                : _registerMode
-                                ? _register()
-                                : _login(),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF218DD9),
-                        foregroundColor: egcSoftWhite,
-                        minimumSize: const Size.fromHeight(48),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      child: Text(
-                        _busy
-                            ? 'Veuillez patienter…'
-                            : _claimMode
-                            ? 'Activer mon compte'
-                            : _firstAccessMode
-                            ? 'Vérifier le code'
-                            : _registerMode
-                            ? 'Envoyer ma demande'
-                            : 'Continuer',
-                      ),
-                    ),
-                    if (!_registerMode && !_claimMode && !_firstAccessMode) ...[
-                      const SizedBox(height: 8),
-                      OutlinedButton(
-                        key: const ValueKey('member-login-one-click'),
-                        onPressed: _busy
-                            ? null
-                            : () => setState(() {
-                                _firstAccessMode = true;
-                                identifier.clear();
-                                password.clear();
-                                confirmPassword.clear();
-                                _passwordVisible = false;
-                                _confirmPasswordVisible = false;
-                                feedback = '';
-                              }),
-                        child: const Text('Se connecter en un clic'),
-                      ),
-                    ],
-                    if (_firstAccessMode && !_claimMode)
-                      TextButton(
-                        key: const ValueKey('member-login-first-access-back'),
-                        onPressed: _busy
-                            ? null
-                            : () => setState(() {
-                                _firstAccessMode = false;
-                                identifier.clear();
-                                feedback = '';
-                              }),
-                        child: const Text('Retour à la connexion'),
-                      ),
-                    TextButton(
-                      onPressed: () => _openFeature(context, 'terms'),
-                      child: const Text(
-                        'Consulter les conditions générales d’utilisation',
-                      ),
-                    ),
-                    if (feedback.isNotEmpty)
-                      Container(
-                        key: const ValueKey('member-login-feedback'),
-                        margin: const EdgeInsets.only(top: 14),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFF6E5),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          feedback,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Color(0xFF785B20),
-                            fontSize: 12,
-                            height: 1.4,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    ),
-  );
+            ],
+          );
+        },
+      ),
+    );
+  }
 }
 
 class PersonalizedReadingPlanScreen extends StatefulWidget {
@@ -17799,15 +20310,39 @@ class _PersonalizedReadingPlanScreenState
       ['Jacques|1|5', 'Marc|9|24', 'Jean|20|27'],
     ),
   ];
+  static const categories = [
+    ('all', 'Tout'),
+    ('emotions', 'Émotions'),
+    ('relations', 'Relations'),
+    ('hope', 'Espérance'),
+    ('faith', 'Foi'),
+  ];
+  static const themeIdsByCategory = <String, Set<String>>{
+    'emotions': {'peur', 'stress', 'joie', 'anxiete', 'colere', 'depression'},
+    'relations': {'amour', 'orgueil', 'patience', 'jalousie'},
+    'hope': {'guerison', 'espoir', 'perte', 'paix'},
+    'faith': {'tentation', 'doute'},
+  };
   late Future<Map<String, dynamic>> bible;
+  bool _didStartBibleLoad = false;
+  final TextEditingController _searchController = TextEditingController();
   String selectedThemeId = 'amour';
+  String _selectedCategoryId = 'all';
+  String _searchQuery = '';
   Set<String> completed = {};
 
   @override
   void initState() {
     super.initState();
-    bible = _loadBible();
     _restoreProgress();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_didStartBibleLoad) return;
+    _didStartBibleLoad = true;
+    bible = _loadBible();
   }
 
   Future<Map<String, dynamic>> _loadBible() async => (jsonDecode(
@@ -17839,7 +20374,28 @@ class _PersonalizedReadingPlanScreenState
     setState(() => completed = next);
   }
 
-  String _normalizeBook(String value) => value
+  Future<void> _selectTheme(String value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('egc_personalized_reading_theme', value);
+    if (!mounted) return;
+    setState(() => selectedThemeId = value);
+  }
+
+  List<(String, String, String, List<String>)> _filteredThemes() {
+    final query = _normalizeText(_searchQuery.trim());
+    return themes.where((theme) {
+      final matchesQuery =
+          query.isEmpty ||
+          _normalizeText('${theme.$2} ${theme.$3}').contains(query);
+      final matchesCategory =
+          _selectedCategoryId == 'all' ||
+          (themeIdsByCategory[_selectedCategoryId]?.contains(theme.$1) ??
+              false);
+      return matchesQuery && matchesCategory;
+    }).toList();
+  }
+
+  String _normalizeText(String value) => value
       .toLowerCase()
       .replaceAll('é', 'e')
       .replaceAll('è', 'e')
@@ -17852,12 +20408,21 @@ class _PersonalizedReadingPlanScreenState
       .replaceAll('ô', 'o')
       .replaceAll('ù', 'u')
       .replaceAll('û', 'u')
-      .replaceAll('ç', 'c')
-      .replaceAll(' ', '');
+      .replaceAll('ç', 'c');
+
+  String _normalizeBook(String value) =>
+      _normalizeText(value).replaceAll(' ', '');
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = themes.firstWhere((item) => item.$1 == selectedThemeId);
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Plan de lecture personnalisé')),
       body: FutureBuilder<Map<String, dynamic>>(
@@ -17875,47 +20440,287 @@ class _PersonalizedReadingPlanScreenState
               .expand((testament) => testament['Books'] as List)
               .cast<Map<String, dynamic>>()
               .toList();
+          final visibleThemes = _filteredThemes();
+          final completedCount = theme.$4
+              .where(
+                (reference) => completed.contains('${theme.$1}:$reference'),
+              )
+              .length;
+          final themeCardHeight =
+              174 + (MediaQuery.textScalerOf(context).scale(14) - 14) * 4;
           return ListView(
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.fromLTRB(18, 20, 18, 28),
             children: [
-              const Text(
-                'Choisissez le thème qui vous accompagne.',
-                style: TextStyle(fontSize: 17),
+              Text(
+                'Quelle parole vous accompagnera ?',
+                style: Theme.of(context).textTheme.headlineSmall
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Explorez un thème biblique et avancez passage après passage.',
+                style: Theme.of(context).textTheme.bodyLarge
+                    ?.copyWith(color: colors.onSurfaceVariant),
+              ),
+              const SizedBox(height: 20),
+              TextField(
+                key: const ValueKey('personalized-reading-search'),
+                controller: _searchController,
+                onChanged: (value) => setState(() => _searchQuery = value),
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  hintText: 'Rechercher un thème',
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: _searchQuery.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Effacer la recherche',
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _searchQuery = '');
+                          },
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                  filled: true,
+                  fillColor: colors.surface,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 16),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(18),
+                    borderSide: BorderSide(color: colors.outlineVariant),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(18),
+                    borderSide: BorderSide(color: colors.outlineVariant),
+                  ),
+                ),
               ),
               const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: selectedThemeId,
-                decoration: const InputDecoration(labelText: 'Thème'),
-                items: themes
-                    .map(
-                      (item) => DropdownMenuItem(
-                        value: item.$1,
-                        child: Text(item.$2),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final category in categories)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          key: ValueKey('personalized-category-${category.$1}'),
+                          label: Text(category.$2),
+                          selected: _selectedCategoryId == category.$1,
+                          showCheckmark: false,
+                          onSelected: (_) =>
+                              setState(() => _selectedCategoryId = category.$1),
+                        ),
                       ),
-                    )
-                    .toList(),
-                onChanged: (value) async {
-                  if (value == null) return;
-                  final prefs = await SharedPreferences.getInstance();
-                  await prefs.setString(
-                    'egc_personalized_reading_theme',
-                    value,
-                  );
-                  setState(() => selectedThemeId = value);
-                },
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              _buildFeaturedTheme(theme, colors, completedCount),
+              const SizedBox(height: 24),
+              Text(
+                'Thèmes à explorer',
+                style: Theme.of(context).textTheme.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${visibleThemes.length} thème${visibleThemes.length == 1 ? '' : 's'} disponible${visibleThemes.length == 1 ? '' : 's'}',
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: colors.onSurfaceVariant),
               ),
               const SizedBox(height: 12),
-              Text(theme.$3),
-              const SizedBox(height: 14),
+              if (visibleThemes.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  child: Text(
+                    'Aucun thème ne correspond à votre recherche.',
+                    style: Theme.of(context).textTheme.bodyLarge
+                        ?.copyWith(color: colors.onSurfaceVariant),
+                  ),
+                )
+              else
+                SizedBox(
+                  height: themeCardHeight,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: visibleThemes.length,
+                    separatorBuilder: (context, index) =>
+                        const SizedBox(width: 10),
+                    itemBuilder: (context, index) =>
+                        _buildThemeCard(visibleThemes[index], colors),
+                  ),
+                ),
+              const SizedBox(height: 24),
+              Text(
+                'Passages à lire',
+                style: Theme.of(context).textTheme.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 12),
               for (var i = 0; i < theme.$4.length; i++)
                 _buildVerseCard(theme, i, books),
-              const SizedBox(height: 12),
-              Text(
-                '${theme.$4.where((reference) => completed.contains('${theme.$1}:$reference')).length} / ${theme.$4.length} passages lus',
-              ),
             ],
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildFeaturedTheme(
+    (String, String, String, List<String>) theme,
+    ColorScheme colors,
+    int completedCount,
+  ) {
+    final progress = completedCount / theme.$4.length;
+    return Container(
+      key: const ValueKey('personalized-featured-theme'),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: colors.primaryContainer,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'VOTRE PARCOURS',
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              color: colors.onPrimaryContainer,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.8,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      theme.$2,
+                      key: const ValueKey('personalized-featured-theme-title'),
+                      style: Theme.of(context).textTheme.headlineSmall
+                          ?.copyWith(
+                            color: colors.onPrimaryContainer,
+                            fontWeight: FontWeight.w800,
+                          ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      theme.$3,
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(color: colors.onPrimaryContainer),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: colors.primary,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Icon(
+                  Icons.auto_stories_rounded,
+                  color: colors.onPrimary,
+                  size: 28,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          Text(
+            '$completedCount / ${theme.$4.length} passages lus',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: colors.onPrimaryContainer,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 8,
+              backgroundColor: colors.onPrimaryContainer.withValues(
+                alpha: 0.18,
+              ),
+              valueColor: AlwaysStoppedAnimation<Color>(
+                colors.onPrimaryContainer,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildThemeCard(
+    (String, String, String, List<String>) theme,
+    ColorScheme colors,
+  ) {
+    final isSelected = selectedThemeId == theme.$1;
+    return SizedBox(
+      width: 176,
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        color: isSelected ? colors.secondaryContainer : colors.surface,
+        child: InkWell(
+          key: ValueKey('personalized-theme-${theme.$1}'),
+          onTap: () => _selectTheme(theme.$1),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  isSelected
+                      ? Icons.menu_book_rounded
+                      : Icons.auto_stories_outlined,
+                  color: isSelected
+                      ? colors.onSecondaryContainer
+                      : colors.primary,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  theme.$2,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: isSelected
+                        ? colors.onSecondaryContainer
+                        : colors.onSurface,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Expanded(
+                  child: Text(
+                    theme.$3,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: isSelected
+                          ? colors.onSecondaryContainer
+                          : colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                Text(
+                  '${theme.$4.length} passages',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: isSelected
+                        ? colors.onSecondaryContainer
+                        : colors.onSurfaceVariant,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -17945,6 +20750,7 @@ class _PersonalizedReadingPlanScreenState
     final key = '${theme.$1}:${theme.$4[index]}';
     return Card(
       child: CheckboxListTile(
+        key: ValueKey('personalized-verse-${theme.$1}-$index'),
         value: completed.contains(key),
         onChanged: (_) => _toggleVerse(key),
         title: Text(

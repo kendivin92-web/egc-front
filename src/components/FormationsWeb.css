@@ -598,6 +598,530 @@
   }
 }
 
+.formation-screen.is-web .formation-web-course-section {
+  width: 100%;
+  margin: 0;
+  padding: clamp(72px, 9vw, 120px) max(24px, calc((100vw - 1200px) / 2));
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: none;
+  text-align: left;
+}
+
+.formation-screen.is-web .formation-web-course-section .formation-web-curriculum-heading {
+  margin-bottom: 38px;
+}
+
+.formation-screen.is-web .formation-web-course-section .formation-web-curriculum-eyebrow,
+.formation-screen.is-web .formation-web-registration-eyebrow {
+  color: #c9a24d;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+}
+
+.formation-screen.is-web .formation-web-course-section .formation-web-curriculum-heading h2 {
+  margin: 12px 0 14px;
+  color: #1a1a1a;
+  font-family: "Plus Jakarta Sans", Inter, Arial, sans-serif;
+  font-size: clamp(2.25rem, 4.5vw, 4rem);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1.08;
+}
+
+.formation-screen.is-web .formation-web-course-section .formation-web-curriculum-heading p {
+  max-width: 660px;
+  color: #555;
+  font-size: 16px;
+  line-height: 1.65;
+}
+
+.formation-screen.is-web .formation-web-course-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 0;
+}
+
+.formation-screen.is-web .formation-web-course-grid:hover .formation-web-course-card:not(:hover) {
+  opacity: 0.75;
+}
+
+.formation-screen.is-web .formation-web-course-card {
+  min-height: 300px;
+  padding: 26px;
+  border: 1px solid #e5e5e5;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: none;
+  opacity: 0;
+  transform: translateY(24px);
+  transition:
+    opacity 700ms ease var(--card-reveal-delay, 0ms),
+    transform 500ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 300ms ease;
+}
+
+.formation-screen.is-web .formation-web-course-card.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.formation-screen.is-web .formation-web-course-card:hover {
+  transform: translateY(-6px);
+  border-color: #0d0d0d;
+  box-shadow: none;
+}
+
+.formation-screen.is-web .formation-web-course-card:focus-visible {
+  outline: 2px solid #c9a24d;
+  outline-offset: 4px;
+}
+
+.formation-screen.is-web .formation-web-course-card-top {
+  margin-bottom: 32px;
+}
+
+.formation-screen.is-web .formation-web-course-number {
+  color: #d3d3d3;
+  font-family: "Plus Jakarta Sans", Inter, Arial, sans-serif;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  transition: color 300ms ease;
+}
+
+.formation-screen.is-web .formation-web-course-card:hover .formation-web-course-number {
+  color: #c9a24d;
+}
+
+.formation-screen.is-web .formation-web-course-icon {
+  width: 34px;
+  height: 34px;
+  border: 1px solid #e5e5e5;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: none;
+  color: #0d0d0d;
+  font-size: 16px;
+  transition: border-color 300ms ease, background 300ms ease, color 300ms ease;
+}
+
+.formation-screen.is-web .formation-web-course-card:hover .formation-web-course-icon {
+  border-color: #c9a24d;
+  background: #c9a24d;
+  color: #0d0d0d;
+}
+
+.formation-screen.is-web .formation-web-course-eyebrow {
+  color: #c9a24d;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+}
+
+.formation-screen.is-web .formation-web-course-title {
+  margin-top: 10px;
+  color: #1a1a1a;
+  font-family: "Plus Jakarta Sans", Inter, Arial, sans-serif;
+  font-size: clamp(1.35rem, 2.5vw, 1.75rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.25;
+}
+
+.formation-screen.is-web .formation-web-course-description {
+  margin-top: 10px;
+  color: #555;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.formation-screen.is-web .formation-web-course-action {
+  justify-content: flex-start;
+  gap: 14px;
+  margin-top: auto;
+  padding-top: 24px;
+  color: #0d0d0d;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.formation-screen.is-web .formation-web-course-action-label {
+  position: relative;
+  display: inline-block;
+  width: fit-content;
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+}
+
+.formation-screen.is-web .formation-web-course-action-label::after {
+  position: absolute;
+  right: 0;
+  bottom: -5px;
+  left: 0;
+  height: 1px;
+  transform: scaleX(0);
+  transform-origin: left;
+  background: currentColor;
+  content: "";
+  transition: transform 300ms ease;
+}
+
+.formation-screen.is-web .formation-web-course-card:hover .formation-web-course-action-label::after,
+.formation-screen.is-web .formation-web-course-card:focus-visible .formation-web-course-action-label::after {
+  transform: scaleX(1);
+}
+
+.formation-screen.is-web .formation-web-course-action-icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  place-items: center;
+  border-radius: 50%;
+  background: #0d0d0d;
+  color: #fff;
+  font-size: 17px;
+  transition: transform 300ms ease, background 300ms ease, color 300ms ease;
+}
+
+.formation-screen.is-web .formation-web-course-card:hover .formation-web-course-action-icon,
+.formation-screen.is-web .formation-web-course-card:focus-visible .formation-web-course-action-icon {
+  transform: translateX(6px);
+  background: #c9a24d;
+  color: #0d0d0d;
+}
+
+.formation-modal-overlay.is-web {
+  position: fixed;
+  z-index: 999;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  padding: 24px;
+  background: rgb(13 13 13 / 78%);
+  backdrop-filter: blur(8px);
+}
+
+.formation-modal-card.is-web.formation-web-registration {
+  width: min(940px, 100%);
+  max-width: none;
+  max-height: calc(100dvh - 48px);
+  overflow: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: #fff;
+  color: #1a1a1a;
+  box-shadow: 0 24px 80px rgb(0 0 0 / 28%);
+  text-align: left;
+}
+
+.formation-web-registration-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 28px clamp(22px, 4vw, 40px);
+  background: #0d0d0d;
+  color: #fff;
+}
+
+.formation-web-registration-header > div > span {
+  color: #c9a24d;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+}
+
+.formation-web-registration-header h2 {
+  margin: 8px 0 0;
+  color: #fff;
+  font-family: "Plus Jakarta Sans", Inter, Arial, sans-serif;
+  font-size: clamp(1.6rem, 3.2vw, 2.3rem);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.formation-web-registration-header > button {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 55%);
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+  font-size: 26px;
+  line-height: 1;
+  transition: background 250ms ease, color 250ms ease;
+}
+
+.formation-web-registration-header > button:hover {
+  background: #fff;
+  color: #0d0d0d;
+}
+
+.formation-web-registration-content {
+  display: grid;
+  grid-template-columns: 0.85fr 1.15fr;
+}
+
+.formation-web-registration-program,
+.formation-web-registration-form {
+  padding: clamp(24px, 4vw, 40px);
+}
+
+.formation-web-registration-program {
+  background: #f7f7f7;
+}
+
+.formation-web-registration-program > p {
+  margin: 12px 0 24px;
+  color: #555;
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.formation-web-registration-program > h3 {
+  margin: 0 0 12px;
+  color: #1a1a1a;
+  font-family: "Plus Jakarta Sans", Inter, Arial, sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.formation-web-registration-program > ul {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  color: #555;
+  font-size: 14px;
+  line-height: 1.55;
+  list-style: none;
+}
+
+.formation-web-registration-program > ul > li {
+  position: relative;
+  padding-left: 18px;
+}
+
+.formation-web-registration-program > ul > li::before {
+  position: absolute;
+  top: 0.65em;
+  left: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #c9a24d;
+  content: "";
+}
+
+.formation-web-registration-form {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+}
+
+.formation-web-registration-form > label,
+.formation-web-registration-address > label {
+  display: grid;
+  gap: 7px;
+  color: #1a1a1a;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.formation-web-registration-form :is(input, select) {
+  width: 100%;
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 11px 12px;
+  border: 1px solid #d9d9d9;
+  border-radius: 2px;
+  background: #fff;
+  color: #1a1a1a;
+  font: 400 14px/1.4 Inter, Arial, sans-serif;
+}
+
+.formation-web-registration-form :is(input, select):focus {
+  border-color: #c9a24d;
+  outline: 2px solid rgb(201 162 77 / 25%);
+  outline-offset: 1px;
+}
+
+.formation-web-registration-form :is(input, select)::placeholder {
+  color: #777;
+}
+
+.formation-web-registration-address {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.formation-web-registration-address > label:first-child {
+  grid-column: 1 / -1;
+}
+
+.formation-web-registration-error {
+  margin: 0;
+  color: #b42318;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.formation-web-registration-submit,
+.formation-web-registration-success > button {
+  display: flex;
+  min-height: 50px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 16px;
+  border: 1px solid #0d0d0d;
+  border-radius: 2px;
+  background: #0d0d0d;
+  color: #fff;
+  cursor: pointer;
+  font: 600 12px Inter, Arial, sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  transition: transform 250ms ease, background 250ms ease, color 250ms ease;
+}
+
+.formation-web-registration-submit:hover:not(:disabled),
+.formation-web-registration-success > button:hover {
+  transform: translateY(-2px);
+  background: #c9a24d;
+  color: #0d0d0d;
+}
+
+.formation-web-registration-submit:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.formation-web-registration-note {
+  margin: -4px 0 0;
+  color: #666;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.formation-web-registration-success {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  padding: clamp(28px, 6vw, 60px);
+}
+
+.formation-web-registration-success > span {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 50%;
+  background: #c9a24d;
+  color: #0d0d0d;
+  font-size: 24px;
+}
+
+.formation-web-registration-success > h3 {
+  margin: 0;
+  color: #1a1a1a;
+  font-family: "Plus Jakarta Sans", Inter, Arial, sans-serif;
+  font-size: clamp(1.4rem, 3vw, 2rem);
+  font-weight: 700;
+}
+
+.formation-web-registration-success > p {
+  max-width: 560px;
+  margin: 0;
+  color: #555;
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.formation-web-registration-success > button {
+  min-width: 160px;
+  margin-top: 8px;
+}
+
+@media (max-width: 760px) {
+  .formation-screen.is-web .formation-web-course-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .formation-web-registration-content {
+    grid-template-columns: 1fr;
+  }
+
+  .formation-web-registration-program {
+    padding-bottom: 24px;
+  }
+}
+
+@media (max-width: 520px) {
+  .formation-screen.is-web .formation-web-course-section {
+    padding: 64px 20px;
+  }
+
+  .formation-screen.is-web .formation-web-course-section .formation-web-curriculum-heading {
+    margin-bottom: 26px;
+  }
+
+  .formation-screen.is-web .formation-web-course-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .formation-screen.is-web .formation-web-course-card {
+    min-height: 250px;
+    padding: 22px;
+  }
+
+  .formation-modal-overlay.is-web {
+    align-items: flex-start;
+    padding: 12px;
+  }
+
+  .formation-modal-card.is-web.formation-web-registration {
+    max-height: calc(100dvh - 24px);
+  }
+
+  .formation-web-registration-header {
+    padding: 22px 18px;
+  }
+
+  .formation-web-registration-program,
+  .formation-web-registration-form {
+    padding: 24px 18px;
+  }
+
+  .formation-web-registration-address {
+    grid-template-columns: 1fr;
+  }
+
+  .formation-web-registration-address > label:first-child {
+    grid-column: auto;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .formation-web-intro-photo,
   .formation-web-list-enter,
@@ -611,8 +1135,21 @@
 
   .formation-modal-card.is-web .formation-modal-input,
   .formation-modal-card.is-web .formation-modal-submit,
-  .formation-modal-card.is-web .formation-modal-cancel {
+  .formation-modal-card.is-web .formation-modal-cancel,
+  .formation-screen.is-web .formation-web-course-card,
+  .formation-screen.is-web .formation-web-course-action-icon,
+  .formation-screen.is-web .formation-web-course-action-label::after,
+  .formation-web-registration-submit,
+  .formation-web-registration-header > button {
     transition: none;
+  }
+
+  .formation-screen.is-web .formation-web-course-card {
+    transform: none;
+  }
+
+  .formation-screen.is-web .formation-web-course-card:not(.is-visible) {
+    opacity: 1;
   }
 }
 

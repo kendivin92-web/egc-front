@@ -1,0 +1,364 @@
+.app-web.app-secondary-editorial .personalized-plan {
+  width: min(1120px, 100%);
+  max-width: 1120px !important;
+  gap: 30px;
+  margin: 0 auto;
+  padding: clamp(32px, 4vw, 48px) clamp(18px, 4vw, 48px) 112px;
+  border-radius: 0;
+  background: #ffffff !important;
+  color: #1a1a1a !important;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-hero {
+  position: relative;
+  min-height: 280px;
+  padding: clamp(36px, 5vw, 72px);
+  overflow: hidden;
+  border: 1px solid #262626;
+  border-radius: 2px;
+  background: #0d0d0d !important;
+  box-shadow: none;
+  color: #ffffff !important;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-hero::after {
+  position: absolute;
+  right: -20px;
+  bottom: -62px;
+  color: rgb(255 255 255 / 5%);
+  content: "EGC";
+  font-family: "Plus Jakarta Sans", Inter, sans-serif;
+  font-size: clamp(120px, 18vw, 220px);
+  font-weight: 800;
+  letter-spacing: -0.12em;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-hero > * {
+  position: relative;
+  z-index: 1;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-hero .personalized-plan-eyebrow {
+  color: #c9a24d !important;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.25em;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-hero h1 {
+  max-width: 760px;
+  margin: 14px 0 12px;
+  color: #ffffff !important;
+  font-family: "Plus Jakarta Sans", Inter, Arial, sans-serif;
+  font-size: clamp(34px, 5vw, 66px);
+  font-weight: 800;
+  letter-spacing: -0.055em;
+  line-height: 1.02;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-hero p {
+  max-width: 720px;
+  color: #e5e5e5 !important;
+  font-family: Inter, Arial, sans-serif;
+  font-size: clamp(15px, 1.6vw, 18px);
+  line-height: 1.65;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-back {
+  width: fit-content;
+  color: #1a1a1a !important;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-back::after {
+  display: block;
+  width: 0;
+  height: 1px;
+  margin-top: 4px;
+  background: #c9a24d;
+  content: "";
+  transition: width 300ms ease;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-back:hover::after,
+.app-web.app-secondary-editorial .personalized-plan-back:focus-visible::after {
+  width: 100%;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-section-heading {
+  align-items: flex-end;
+  gap: 20px;
+  margin-bottom: 18px;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-section-heading h2 {
+  margin: 7px 0 6px;
+  color: #1a1a1a !important;
+  font-family: "Plus Jakarta Sans", Inter, Arial, sans-serif;
+  font-size: clamp(25px, 3vw, 36px);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-section-heading p {
+  max-width: 660px;
+  color: #555555 !important;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-section-heading .personalized-plan-eyebrow {
+  color: #765b28 !important;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.25em;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-themes {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .personalized-plan .personalized-plan-theme {
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid #e5e5e5 !important;
+  border-radius: 2px;
+  background: #ffffff !important;
+  color: #1a1a1a !important;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  transition:
+    transform 300ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 300ms ease,
+    background-color 300ms ease,
+    color 300ms ease;
+}
+
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .personalized-plan .personalized-plan-theme:hover {
+  transform: translateY(-2px);
+  border-color: #c9a24d !important;
+  background: #f7f7f7 !important;
+  color: #1a1a1a !important;
+}
+
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .personalized-plan .personalized-plan-theme.is-selected,
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .personalized-plan .personalized-plan-theme.is-selected:hover {
+  transform: none;
+  border-color: #c9a24d !important;
+  background: #0d0d0d !important;
+  color: #ffffff !important;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-progress {
+  display: grid;
+  min-width: 128px;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid #c9a24d;
+  border-radius: 2px;
+  background: #0d0d0d;
+  color: #ffffff;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-progress-track {
+  display: block;
+  height: 3px;
+  overflow: hidden;
+  background: rgb(255 255 255 / 22%);
+}
+
+.app-web.app-secondary-editorial .personalized-plan-progress-fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: #c9a24d;
+  transition: width 500ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.app-web.app-secondary-editorial .personalized-plan-readings {
+  gap: 14px;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-verse {
+  padding: clamp(22px, 3vw, 32px);
+  border: 1px solid #e5e5e5 !important;
+  border-radius: 2px;
+  background: #f7f7f7 !important;
+  box-shadow: none;
+  color: #1a1a1a !important;
+  transition:
+    transform 300ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 300ms ease,
+    background-color 300ms ease;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-verse:hover {
+  transform: translateY(-2px);
+  border-color: #c9a24d !important;
+  background: #ffffff !important;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-verse.is-completed {
+  border-color: #c9a24d !important;
+  background: #ffffff !important;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-verse-heading {
+  color: #555555 !important;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-verse-heading strong {
+  color: #765b28 !important;
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-verse p {
+  margin: 18px 0 20px;
+  color: #1a1a1a !important;
+  font-family: "Plus Jakarta Sans", Inter, Arial, sans-serif;
+  font-size: clamp(16px, 1.8vw, 19px);
+  font-weight: 600;
+  line-height: 1.65;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-check {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  color: #1a1a1a !important;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-check input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-check-control {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  place-items: center;
+  border: 1px solid #1a1a1a;
+  border-radius: 2px;
+  background: #ffffff;
+  transition:
+    border-color 300ms ease,
+    background-color 300ms ease,
+    transform 300ms ease;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-check input:checked + .personalized-plan-check-control {
+  border-color: #c9a24d;
+  background: #c9a24d;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-check input:checked + .personalized-plan-check-control::after {
+  width: 9px;
+  height: 5px;
+  border-bottom: 2px solid #ffffff;
+  border-left: 2px solid #ffffff;
+  content: "";
+  transform: translateY(-1px) rotate(-45deg);
+}
+
+.app-web.app-secondary-editorial .personalized-plan-check input:focus-visible + .personalized-plan-check-control {
+  outline: 2px solid #0d0d0d;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 5px #c9a24d;
+}
+
+.app-web.app-secondary-editorial .personalized-plan-check:hover .personalized-plan-check-control {
+  transform: translateY(-1px);
+  border-color: #c9a24d;
+}
+
+.app-web.app-secondary-editorial .personalized-plan [data-scroll-reveal] {
+  transition:
+    opacity 700ms cubic-bezier(0.16, 1, 0.3, 1) var(--scroll-reveal-delay, 0ms),
+    translate 700ms cubic-bezier(0.16, 1, 0.3, 1) var(--scroll-reveal-delay, 0ms);
+}
+
+.app-web.app-secondary-editorial .personalized-plan [data-scroll-reveal="pending"] {
+  opacity: 0;
+  translate: 0 24px;
+}
+
+.app-web.app-secondary-editorial .personalized-plan [data-scroll-reveal="visible"] {
+  opacity: 1;
+  translate: 0 0;
+}
+
+@media (max-width: 760px) {
+  .app-web.app-secondary-editorial .personalized-plan {
+    gap: 24px;
+    padding-right: 18px;
+    padding-left: 18px;
+  }
+
+  .app-web.app-secondary-editorial .personalized-plan-hero {
+    min-height: 0;
+    padding: 34px 24px;
+  }
+
+  .app-web.app-secondary-editorial .personalized-plan-themes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .app-web.app-secondary-editorial .personalized-plan-section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .app-web.app-secondary-editorial .personalized-plan-progress {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-web.app-secondary-editorial .personalized-plan [data-scroll-reveal],
+  .app-web.app-secondary-editorial .personalized-plan-theme,
+  .app-web.app-secondary-editorial .personalized-plan-verse,
+  .app-web.app-secondary-editorial .personalized-plan-progress-fill,
+  .app-web.app-secondary-editorial .personalized-plan-check-control {
+    transition-duration: 0.01ms !important;
+  }
+
+  .app-web.app-secondary-editorial .personalized-plan [data-scroll-reveal="pending"] {
+    opacity: 1;
+    translate: 0 0;
+  }
+
+  .app-web.app-secondary-editorial .personalized-plan-theme:hover,
+  .app-web.app-secondary-editorial .personalized-plan-verse:hover,
+  .app-web.app-secondary-editorial .personalized-plan-check:hover .personalized-plan-check-control {
+    transform: none;
+  }
+}

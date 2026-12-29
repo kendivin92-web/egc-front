@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Download, Mic, PenLine, Send, Square, Trash2 } from "lucide-react";
+import { ArrowRight, Download, LockKeyhole, Mic, PenLine, Send, Square, Trash2 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { API_URL } from "../services/apiConfig.js";
 import egcLogo from "../assets/logoNew-transparent.png";
 import prayerRequestPhoto from "../assets/prayer-request.jpg";
@@ -25,9 +26,6 @@ const inputStyle = (dark) => ({
   color: dark ? "#f3f6fb" : "#173b70",
   boxSizing: "border-box",
 });
-
-const ANDROID_APP_URL =
-  "https://github.com/mpenaclotilde-hub/L-glise-glorieuse-du-Christ-/releases/latest/download/EGC-Flutter.apk";
 
 export function PrayerRequest({ dark }) {
   const [anonymous, setAnonymous] = useState(false);
@@ -157,6 +155,7 @@ export function PrayerRequest({ dark }) {
 }
 
 export function TestimonyLibrary({ dark, native = false }) {
+  const revealRootRef = useRef(null);
   const [title, setTitle] = useState("");
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
@@ -175,6 +174,28 @@ export function TestimonyLibrary({ dark, native = false }) {
   const audioChunksRef = useRef([]);
   const maxAudioBytes = 12 * 1024 * 1024;
   const maxRecordingSeconds = 180;
+
+  useEffect(() => {
+    if (native) return undefined;
+    const root = revealRootRef.current;
+    if (!root) return undefined;
+    const elements = root.querySelectorAll("[data-testimony-reveal]");
+    if (!("IntersectionObserver" in window)) {
+      elements.forEach((element) => element.classList.add("is-visible"));
+      return undefined;
+    }
+
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-visible");
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.12 });
+    elements.forEach((element) => observer.observe(element));
+    return () => observer.disconnect();
+  }, [native]);
 
   useEffect(() => {
     if (!audioFile) {
@@ -302,9 +323,12 @@ export function TestimonyLibrary({ dark, native = false }) {
   };
 
   return (
-    <main className={`testimony-page${native ? " is-native" : ""}${dark ? " is-dark" : ""}`}>
+    <main
+      ref={revealRootRef}
+      className={`testimony-page${native ? " is-native" : " is-editorial"}${dark ? " is-dark" : ""}`}
+    >
       <div className="testimony-layout">
-        <header className="testimony-hero">
+        <header className={`testimony-hero${native ? "" : " testimony-hero-editorial"}`}>
           {native ? (
             <div className="testimony-hero-brand">
               <img className="testimony-brand-logo" src={egcLogo} alt="Logo de l’Église Glorieuse du Christ" />
@@ -314,17 +338,38 @@ export function TestimonyLibrary({ dark, native = false }) {
               </div>
             </div>
           ) : (
-            <>
-              <span className="testimony-eyebrow">PARTAGER UN TÉMOIGNAGE</span>
-              <h1>Partagez ce que Dieu accomplit</h1>
-            </>
+            <div className="testimony-web-hero-inner">
+              <div className="testimony-web-hero-copy" data-testimony-reveal>
+                <span className="testimony-eyebrow">TÉMOIGNAGES · EGC</span>
+                <h1>Vos histoires de foi et de transformation</h1>
+                <p>Racontez ce que Dieu a accompli dans votre vie, avec vos mots.</p>
+                <a className="testimony-web-primary-link" href="#testimony-form">
+                  Partager mon témoignage <ArrowRight size={17} aria-hidden="true" />
+                </a>
+              </div>
+              <aside className="testimony-privacy-note" data-testimony-reveal style={{ "--reveal-delay": "120ms" }}>
+                <LockKeyhole size={21} aria-hidden="true" />
+                <div>
+                  <strong>Votre histoire reste privée</strong>
+                  <p>Seule l’équipe d’administration de l’EGC peut consulter votre témoignage. Il n’est pas publié sur le site.</p>
+                </div>
+              </aside>
+            </div>
           )}
-          <p>
-            Votre témoignage sera consultable uniquement par l’équipe d’administration.
-          </p>
+          {native && (
+            <p>
+              Votre témoignage sera consultable uniquement par l’équipe d’administration.
+            </p>
+          )}
         </header>
 
-        <form className="testimony-form-card" onSubmit={submit}>
+        <form
+          id={native ? undefined : "testimony-form"}
+          className="testimony-form-card"
+          onSubmit={submit}
+          data-testimony-reveal={!native ? "" : undefined}
+          aria-labelledby={!native ? "testimony-form-title" : undefined}
+        >
           <div className="testimony-form-heading">
             <div className="testimony-form-icon">
               {native
@@ -333,7 +378,7 @@ export function TestimonyLibrary({ dark, native = false }) {
             </div>
             <div>
               <span className="testimony-section-kicker">VOTRE HISTOIRE COMPTE</span>
-              <h2>Partager votre témoignage</h2>
+              <h2 id={!native ? "testimony-form-title" : undefined}>Partager mon témoignage</h2>
               <p>
                 {native
                   ? "Écrivez votre récit ou enregistrez-le directement depuis votre téléphone."
@@ -450,16 +495,20 @@ export function TestimonyLibrary({ dark, native = false }) {
           {status && <p className="testimony-submit-status" role="status">{status}</p>}
         </form>
         {!native && (
-          <aside className="testimony-audio-download" aria-labelledby="testimony-audio-download-title">
+          <aside
+            className="testimony-audio-download"
+            aria-labelledby="testimony-audio-download-title"
+            data-testimony-reveal
+          >
             <div>
               <span className="testimony-audio-download-kicker">TÉMOIGNAGE AUDIO</span>
               <h2 id="testimony-audio-download-title">Vous préférez raconter votre histoire à l’oral ?</h2>
               <p>Enregistrez et envoyez votre témoignage audio depuis l’application EGC.</p>
             </div>
-            <a href={ANDROID_APP_URL} download="EGC-Flutter.apk">
+            <Link to="/telecharger">
               <Download size={17} aria-hidden="true" />
-              Télécharger l’application
-            </a>
+              Télécharger Android
+            </Link>
           </aside>
         )}
       </div>

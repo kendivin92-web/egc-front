@@ -145,28 +145,49 @@ const FormationRow = ({ dark, formation, onClick }) => (
   </div>
 );
 
-const FormationCourseCard = ({ formation, index, onClick }) => (
-  <button
-    type="button"
-    className="formation-web-course-card"
-    onClick={() => onClick(formation)}
-  >
-    <span className="formation-web-course-card-top">
-      <span className="formation-web-course-icon" aria-hidden="true">📖</span>
-      <span className="formation-web-course-number">{String(index + 1).padStart(2, "0")}</span>
-    </span>
-    <span className="formation-web-course-eyebrow">PARCOURS DE FORMATION</span>
-    <span className="formation-web-course-title">{formation}</span>
-    <span className="formation-web-course-description">
-      {formation === "Miséricorde"
-        ? "Le premier module pour intégrer le service de l’Église."
-        : "Cliquez pour découvrir ce parcours et envoyer votre inscription."}
-    </span>
-    <span className="formation-web-course-action">
-      Je m’inscris <span aria-hidden="true">→</span>
-    </span>
-  </button>
-);
+const FormationCourseCard = ({ formation, index, onClick }) => {
+  const cardRef = useRef(null);
+  const [isVisible, setIsVisible] = useState(() => typeof IntersectionObserver === "undefined");
+
+  useEffect(() => {
+    const card = cardRef.current;
+    if (!card || !("IntersectionObserver" in window)) return undefined;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setIsVisible(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.12 },
+    );
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <button
+      ref={cardRef}
+      type="button"
+      className={`formation-web-course-card${isVisible ? " is-visible" : ""}`}
+      style={{ "--card-reveal-delay": `${index * 70}ms` }}
+      onClick={() => onClick(formation.title)}
+    >
+      <span className="formation-web-course-card-top">
+        <span className="formation-web-course-number">{String(index + 1).padStart(2, "0")}</span>
+        <span className="formation-web-course-icon" aria-hidden="true">↗</span>
+      </span>
+      <span className="formation-web-course-eyebrow">PARCOURS DE FORMATION</span>
+      <span className="formation-web-course-title">{formation.title}</span>
+      <span className="formation-web-course-description">{formation.description}</span>
+      <span className="formation-web-course-action">
+        <span className="formation-web-course-action-label">Je m’inscris</span>
+        <span className="formation-web-course-action-icon" aria-hidden="true">→</span>
+      </span>
+    </button>
+  );
+};
 
 const PublishedFormationCard = ({ formation, onClick }) => {
   const image = formation.image
@@ -202,13 +223,17 @@ const FormationModal = ({ formation, dark, onClose, native }) => {
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState(0);
   const [stepError, setStepError] = useState("");
+  const [webError, setWebError] = useState("");
+  const [webSubmitted, setWebSubmitted] = useState(false);
   const requestKeyRef = useRef(null);
 
   const [form, setForm] = useState({
     nom: "",
     prenom: "",
+    nomComplet: "",
     telephone: "",
     email: "",
+    eglise: "",
     adresse: "",
     ville: "",
     arrondissement: "",
@@ -239,6 +264,7 @@ const FormationModal = ({ formation, dark, onClose, native }) => {
   const handleChange = (e) => {
     requestKeyRef.current = null;
     setStepError("");
+    setWebError("");
     setForm((current) => ({
       ...current,
       [e.target.name]: e.target.value,
@@ -323,6 +349,218 @@ const FormationModal = ({ formation, dark, onClose, native }) => {
       setLoading(false);
     }
   };
+
+  const handleWebSubmit = async (event) => {
+    event.preventDefault();
+    setWebError("");
+
+    const nameParts = form.nomComplet.trim().split(/\s+/);
+    const telephoneDigits = form.telephone.replace(/\D/g, "");
+    if (nameParts.length < 2) {
+      setWebError("Veuillez saisir votre nom et votre prénom.");
+      return;
+    }
+    if (telephoneDigits.length < 8 || telephoneDigits.length > 12) {
+      setWebError("Veuillez saisir un numéro de téléphone valide.");
+      return;
+    }
+    if (!form.eglise) {
+      setWebError("Veuillez choisir l’église EGC que vous fréquentez.");
+      return;
+    }
+    if (
+      form.adresse.trim().length < 3 ||
+      form.ville.trim().length < 2 ||
+      form.arrondissement.trim().length < 2
+    ) {
+      setWebError("Veuillez compléter votre adresse, votre ville et votre arrondissement.");
+      return;
+    }
+
+    try {
+      setLoading(true);
+      requestKeyRef.current ??= crypto.randomUUID();
+      const response = await fetch(`${API}/api/formations`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": requestKeyRef.current,
+        },
+        body: JSON.stringify({
+          formation,
+          nom: nameParts.slice(1).join(" "),
+          prenom: nameParts[0],
+          telephone: form.telephone,
+          eglise: form.eglise,
+          adresse: form.adresse,
+          ville: form.ville,
+          arrondissement: form.arrondissement,
+        }),
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.message || "Impossible d’envoyer votre inscription.");
+      }
+      setWebSubmitted(true);
+    } catch (error) {
+      setWebError(error.message || "Une erreur est survenue pendant l’inscription.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const courseDetails = {
+    "Miséricorde": {
+      summary: "Le premier module pour intégrer le service de l’Église.",
+      program: [
+        "Découvrir la place de la miséricorde dans la foi chrétienne.",
+        "Réfléchir à la manière de servir au sein de l’Église.",
+        "Identifier les prochaines étapes de votre parcours.",
+      ],
+    },
+    "Serviteur": {
+      summary: "Un parcours pour découvrir le service et prendre part à la vie de l’Église.",
+      program: [
+        "Explorer les fondements bibliques du service.",
+        "Échanger sur les différentes manières de contribuer.",
+        "Découvrir les prochaines étapes du parcours.",
+      ],
+    },
+    "La Grâce": {
+      summary: "Un parcours pour approfondir la grâce au cœur de la foi chrétienne.",
+      program: [
+        "Découvrir la grâce à travers les Écritures.",
+        "Approfondir sa place dans la vie chrétienne.",
+        "Échanger et avancer dans votre parcours de foi.",
+      ],
+    },
+  }[formation] || {
+    summary: "Découvrez ce parcours de formation EGC et ses prochaines étapes.",
+    program: [
+      "Découvrir les objectifs du parcours.",
+      "Échanger autour de la formation.",
+      "Recevoir les prochaines informations de l’équipe EGC.",
+    ],
+  };
+
+  if (!native) {
+    return (
+      <div className="formation-modal-overlay is-web" onClick={onClose}>
+        <section
+          className="formation-modal-card is-web formation-web-registration"
+          onClick={(event) => event.stopPropagation()}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="formation-modal-title"
+        >
+          <div className="formation-web-registration-header">
+            <div>
+              <span>PARCOURS DE FORMATION · EGC</span>
+              <h2 id="formation-modal-title">{formation}</h2>
+            </div>
+            <button type="button" onClick={onClose} aria-label="Fermer">×</button>
+          </div>
+          {webSubmitted ? (
+            <div className="formation-web-registration-success" role="status">
+              <span aria-hidden="true">✓</span>
+              <h3>Votre demande a bien été envoyée.</h3>
+              <p>L’équipe EGC vous communiquera les prochaines informations concernant le parcours « {formation} ».</p>
+              <button type="button" onClick={onClose}>Fermer</button>
+            </div>
+          ) : (
+            <div className="formation-web-registration-content">
+              <div className="formation-web-registration-program">
+                <span className="formation-web-registration-eyebrow">À PROPOS DU PARCOURS</span>
+                <p>{courseDetails.summary}</p>
+                <h3>Au programme</h3>
+                <ul>
+                  {courseDetails.program.map((item) => <li key={item}>{item}</li>)}
+                </ul>
+              </div>
+              <form className="formation-web-registration-form" onSubmit={handleWebSubmit}>
+                <span className="formation-web-registration-eyebrow">DEMANDE D’INSCRIPTION</span>
+                <label>
+                  Nom complet
+                  <input
+                    name="nomComplet"
+                    autoComplete="name"
+                    placeholder="Votre nom et prénom"
+                    required
+                    value={form.nomComplet}
+                    onChange={handleChange}
+                  />
+                </label>
+                <label>
+                  Téléphone / WhatsApp
+                  <input
+                    name="telephone"
+                    type="tel"
+                    autoComplete="tel"
+                    placeholder="+242 06 000 00 00"
+                    required
+                    value={form.telephone}
+                    onChange={handleChange}
+                  />
+                </label>
+                <label>
+                  Église EGC fréquentée
+                  <select name="eglise" required value={form.eglise} onChange={handleChange}>
+                    <option value="">Choisir un lieu</option>
+                    <option value="Église principale — Brazzaville">Église principale — Brazzaville</option>
+                    <option value="Église EGC — Pointe-Noire">Église EGC — Pointe-Noire</option>
+                    <option value="Église EGC — Oyo">Église EGC — Oyo</option>
+                    <option value="Autre assemblée EGC">Autre assemblée EGC</option>
+                  </select>
+                </label>
+                <div className="formation-web-registration-address">
+                  <label>
+                    Adresse
+                    <input
+                      name="adresse"
+                      autoComplete="street-address"
+                      placeholder="Adresse de résidence"
+                      required
+                      value={form.adresse}
+                      onChange={handleChange}
+                    />
+                  </label>
+                  <label>
+                    Ville
+                    <input
+                      name="ville"
+                      autoComplete="address-level2"
+                      placeholder="Votre ville"
+                      required
+                      value={form.ville}
+                      onChange={handleChange}
+                    />
+                  </label>
+                  <label>
+                    Arrondissement
+                    <input
+                      name="arrondissement"
+                      autoComplete="address-level3"
+                      placeholder="Votre arrondissement"
+                      required
+                      value={form.arrondissement}
+                      onChange={handleChange}
+                    />
+                  </label>
+                </div>
+                {webError && <p className="formation-web-registration-error" role="alert">{webError}</p>}
+                <button className="formation-web-registration-submit" type="submit" disabled={loading}>
+                  {loading ? "Envoi en cours…" : "Envoyer ma demande"}
+                  <span aria-hidden="true">→</span>
+                </button>
+                <p className="formation-web-registration-note">Les informations de résidence sont demandées pour compléter votre dossier d’inscription.</p>
+              </form>
+            </div>
+          )}
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className={`formation-modal-overlay${native ? " is-native" : " is-web"}`} style={S.overlay(native)} onClick={onClose}>
@@ -467,6 +705,20 @@ const FormationScreen = ({ dark = false, native = false }) => {
     "Serviteur",
     "La Grâce",
     "Autre a preciser",
+  ];
+  const webFormations = [
+    {
+      title: "Miséricorde",
+      description: "Le premier module pour intégrer le service de l'Église.",
+    },
+    {
+      title: "Serviteur",
+      description: "Cliquez pour découvrir ce parcours et envoyer votre inscription.",
+    },
+    {
+      title: "La Grâce",
+      description: "Cliquez pour découvrir ce parcours et envoyer votre inscription.",
+    },
   ];
 
   useEffect(() => {
@@ -641,7 +893,7 @@ const FormationScreen = ({ dark = false, native = false }) => {
             ))}
           </div>
         ) : (
-          <section className="formation-web-curriculum formation-web-list-enter" aria-labelledby="formation-web-curriculum-title">
+          <section className="formation-web-curriculum formation-web-course-section formation-web-list-enter" aria-labelledby="formation-web-curriculum-title">
             <header className="formation-web-curriculum-heading">
               <div>
                 <span className="formation-web-curriculum-eyebrow">GRANDIR DANS LA FOI</span>
@@ -650,9 +902,9 @@ const FormationScreen = ({ dark = false, native = false }) => {
               </div>
             </header>
             <div className="formation-web-course-grid">
-              {formations.map((formation, index) => (
+              {webFormations.map((formation, index) => (
                 <FormationCourseCard
-                  key={formation}
+                  key={formation.title}
                   formation={formation}
                   index={index}
                   onClick={setSelectedFormation}

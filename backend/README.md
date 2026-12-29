@@ -82,6 +82,22 @@ generate its public domain.
   while open so admin approval and refusal changes apply to existing sessions.
   Administrators can change a membership between pending, confirmed, and
   rejected at any time.
+- Authenticated members can save and restore approved mobile reading/activity
+  preferences through `GET` and `PUT /api/members/app-data`; the API applies
+  per-key timestamps so the newest version wins and account data is never
+  merged across different member IDs. `GET /api/members/activities` returns
+  only that member’s linked formations, prayer requests, testimonies, donation
+  intents, and visits. The Flutter app sends a presence heartbeat while active;
+  `last_seen_at` in the member registration powers the admin online indicator.
+- Administrators with member access can broadcast an in-app message through
+  `POST /api/admin/messages`, targeting all app accounts, approved servants,
+  one approved church function, or one membership status. Members read and
+  acknowledge messages through `GET /api/members/messages` and
+  `PATCH /api/members/messages/read`. No email is sent.
+- Administrators with member access can permanently remove an app member via
+  `DELETE /api/admin/members/:id`. This also deletes linked activities,
+  progress, inbox deliveries, profile photos, and testimony audio. The action
+  cannot be undone.
 - A signed-in member can request a church function with
   `POST /api/members/profile/church-role`. The request stays pending until an
   administrator approves or rejects it with
@@ -121,7 +137,10 @@ generate its public domain.
   must have an uploaded image. Published `Formation` announcements selected for
   the carousel appear first and open the corresponding signup form when tapped.
   Published `Culte` announcements can also provide a weekly direct countdown
-  schedule (day and time in the Africa/Brazzaville timezone).
+  schedule (day and time in the Africa/Brazzaville timezone). An optional
+  `expiresAt` ISO-8601 timestamp deletes the announcement automatically; public
+  API responses include that deadline so web and Flutter clients can also purge
+  expired entries from their offline caches.
 - Admin-only image uploads at `/api/admin/uploads` (JPEG, PNG, and WebP,
   maximum 5 MB). Images are stored under `backend/data/uploads/`.
 - Profile photos are kept separately under `backend/data/member-profile-photos/`.

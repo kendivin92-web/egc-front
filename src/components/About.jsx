@@ -1,197 +1,169 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown, MapPin } from "lucide-react";
+import "./AboutEditorial.css";
 
-export default function About({ dark }) {
+const VALUES = [
+  {
+    title: "La foi en Jésus-Christ",
+    content:
+      "Nous plaçons notre foi en Jésus-Christ au centre de notre vie. Nous croyons en sa Parole, en son œuvre et en la puissance de sa grâce pour transformer chaque personne.",
+  },
+  {
+    title: "L'amour du prochain",
+    content:
+      "Nous sommes appelés à aimer, respecter et soutenir notre prochain. Nous voulons être une communauté où chacun est accueilli avec compassion, respect et bienveillance.",
+  },
+  {
+    title: "La prière et la communion",
+    content:
+      "La prière et la communion fraternelle sont essentielles à notre vie spirituelle. Nous encourageons chacun à développer une relation profonde avec Dieu et avec les autres.",
+  },
+  {
+    title: "Le service de Dieu",
+    content:
+      "Nous croyons que chaque personne possède des dons et des talents qu'elle peut mettre au service de Dieu et de son Église afin de contribuer à l'œuvre de Dieu.",
+  },
+];
+
+export default function About({ dark = false }) {
+  const pageRef = useRef(null);
   const [openValue, setOpenValue] = useState(null);
 
-  const C = {
-    bg: dark ? "#1c1c1e" : "#ffffff",
-    text: dark ? "#f5f5f7" : "#173b70",
-    sub: dark ? "#a1a1a6" : "#6e6e73",
-    border: dark ? "#38383a" : "#d2d2d7",
-    accent: dark ? "#e5c978" : "#7a6124",
-  };
+  useEffect(() => {
+    const root = pageRef.current;
+    if (!root) return undefined;
 
-  const values = [
-    {
-      title: "La foi en Jésus-Christ",
-      content:
-        "Nous plaçons notre foi en Jésus-Christ au centre de notre vie. Nous croyons en sa Parole, en son œuvre et en la puissance de sa grâce pour transformer chaque personne.",
-    },
-    {
-      title: "L'amour du prochain",
-      content:
-        "Nous sommes appelés à aimer, respecter et soutenir notre prochain. Nous voulons être une communauté où chacun est accueilli avec compassion, respect et bienveillance.",
-    },
-    {
-      title: "La prière et la communion",
-      content:
-        "La prière et la communion fraternelle sont essentielles à notre vie spirituelle. Nous encourageons chacun à développer une relation profonde avec Dieu et avec les autres.",
-    },
-    {
-      title: "Le service de Dieu",
-      content:
-        "Nous croyons que chaque personne possède des dons et des talents qu'elle peut mettre au service de Dieu et de son Église afin de contribuer à l'œuvre de Dieu.",
-    },
-  ];
+    const targets = [...root.querySelectorAll("[data-about-reveal]")];
+    if (
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      typeof IntersectionObserver === "undefined"
+    ) {
+      targets.forEach((element) => element.setAttribute("data-about-reveal", "visible"));
+      return undefined;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          entry.target.setAttribute("data-about-reveal", "visible");
+          observer.unobserve(entry.target);
+        });
+      },
+      { threshold: 0.12, rootMargin: "0px 0px -32px 0px" },
+    );
+
+    targets.forEach((element, index) => {
+      element.style.setProperty("--about-reveal-delay", `${Math.min(index * 70, 210)}ms`);
+      observer.observe(element);
+    });
+
+    return () => observer.disconnect();
+  }, []);
 
   const toggleValue = (index) => {
-    setOpenValue(openValue === index ? null : index);
+    setOpenValue((current) => (current === index ? null : index));
   };
 
   return (
     <section
-      style={{
-        background: C.bg,
-        color: C.text,
-      }}
-      className={`about-page${dark ? " is-dark" : ""} min-h-screen`}
+      ref={pageRef}
+      className={`about-page${dark ? " is-dark" : ""}`}
+      aria-labelledby="about-title"
     >
-      <div className="max-w-6xl mx-auto px-4 py-16">
-
-        {/* Introduction */}
-        <div className="text-center max-w-3xl mx-auto space-y-5">
-          <h1 className="text-3xl md:text-5xl font-bold">
-            À propos de l'Église Glorieuse du Christ
-          </h1>
-
-          <div
-            className="w-20 h-1 mx-auto rounded"
-            style={{ background: C.accent }}
-          />
-
-          <p style={{ color: C.sub }} className="text-base md:text-lg">
-            L'Église Glorieuse du Christ est une communauté chrétienne
-            fondée sur la foi en Jésus-Christ, l'amour de Dieu et la
-            transformation des vies par la puissance de l'Évangile.
+      <div className="about-content">
+        <header className="about-intro" data-about-reveal>
+          <span className="about-kicker">QUI SOMMES-NOUS · EGC</span>
+          <h1 id="about-title">À propos de l'Église Glorieuse du Christ</h1>
+          <span className="about-rule" aria-hidden="true" />
+          <p>
+            L'Église Glorieuse du Christ est une communauté chrétienne fondée sur la foi en
+            Jésus-Christ, l'amour de Dieu et la transformation des vies par la puissance de
+            l'Évangile.
           </p>
+        </header>
+
+        <div className="about-pillars">
+          <article className="about-pillar" data-about-reveal>
+            <span className="about-pillar-kicker">01 · NOTRE ENGAGEMENT</span>
+            <h2>Notre mission</h2>
+            <p>
+              Notre mission est de conduire chaque personne à découvrir l'amour de Dieu, à
+              grandir dans la foi et à vivre une relation profonde avec Jésus-Christ. Nous
+              œuvrons pour apporter l'espérance, la paix et la restauration aux familles et
+              aux communautés.
+            </p>
+          </article>
+
+          <article className="about-pillar" data-about-reveal>
+            <span className="about-pillar-kicker">02 · NOTRE HORIZON</span>
+            <h2>Notre vision</h2>
+            <p>
+              Nous croyons en une Église vivante, engagée et remplie de l'Esprit de Dieu, où
+              chacun peut trouver sa place, développer ses dons et participer à l'œuvre de
+              Dieu dans le monde.
+            </p>
+          </article>
         </div>
 
-        {/* Contenu */}
-        <div className="grid md:grid-cols-2 gap-10 mt-14">
-
-          <div
-            className="rounded-xl p-6 border"
-            style={{ borderColor: C.border }}
-          >
-            <h2 className="text-2xl font-semibold mb-4">
-              Notre mission
-            </h2>
-
-            <p style={{ color: C.sub }} className="leading-relaxed">
-              Notre mission est de conduire chaque personne à découvrir
-              l'amour de Dieu, à grandir dans la foi et à vivre une relation
-              profonde avec Jésus-Christ. Nous œuvrons pour apporter
-              l'espérance, la paix et la restauration aux familles et aux
-              communautés.
-            </p>
+        <section className="about-values" aria-labelledby="about-values-title">
+          <div className="about-values-heading" data-about-reveal>
+            <span className="about-section-kicker">CE QUI NOUS ANIME</span>
+            <h2 id="about-values-title">Nos valeurs</h2>
+            <span className="about-rule" aria-hidden="true" />
           </div>
 
-          <div
-            className="rounded-xl p-6 border"
-            style={{ borderColor: C.border }}
-          >
-            <h2 className="text-2xl font-semibold mb-4">
-              Notre vision
-            </h2>
-
-            <p style={{ color: C.sub }} className="leading-relaxed">
-              Nous croyons en une Église vivante, engagée et remplie de
-              l'Esprit de Dieu, où chacun peut trouver sa place, développer
-              ses dons et participer à l'œuvre de Dieu dans le monde.
-            </p>
-          </div>
-
-        </div>
-
-        {/* Valeurs */}
-        <div className="mt-14 text-center">
-
-          <h2 className="text-2xl md:text-3xl font-bold mb-8">
-            Nos valeurs
-          </h2>
-
-          <div className="grid sm:grid-cols-2 md:grid-cols-4 gap-5">
-
-            {values.map((value, index) => {
+          <div className="about-values-grid">
+            {VALUES.map((value, index) => {
               const isOpen = openValue === index;
+              const headingId = `about-value-heading-${index}`;
+              const detailsId = `about-value-details-${index}`;
 
               return (
-                <div
-                  key={index}
-                  className={`
-                    rounded-lg border overflow-hidden
-                    transition-all duration-300
-                    ${isOpen ? "shadow-lg" : ""}
-                  `}
-                  style={{
-                    borderColor: C.border,
-                    background: dark ? "#12233a" : "#ffffff",
-                  }}
+                <article
+                  className={`about-value-card${isOpen ? " is-open" : ""}`}
+                  data-about-reveal
+                  key={value.title}
                 >
-
-                  {/* Bouton */}
                   <button
+                    className="about-value-trigger"
                     type="button"
-                    onClick={() => toggleValue(index)}
                     aria-expanded={isOpen}
-                    className="
-                      w-full p-5
-                      flex items-center justify-between
-                      gap-3 text-left
-                      cursor-pointer
-                      transition-colors duration-200
-                    "
+                    aria-controls={detailsId}
+                    id={headingId}
+                    onClick={() => toggleValue(index)}
                   >
-                    <span
-                      style={{ color: C.accent }}
-                      className="font-semibold"
-                    >
-                      {value.title}
+                    <span className="about-value-number" aria-hidden="true">
+                      {String(index + 1).padStart(2, "0")}
                     </span>
-
-                    <span
-                      className={`
-                        text-xl flex-shrink-0
-                        transition-transform duration-300
-                        ${isOpen ? "rotate-180" : ""}
-                      `}
-                      style={{ color: C.accent }}
-                    >
-                      ↓
-                    </span>
+                    <span className="about-value-title">{value.title}</span>
+                    <ChevronDown
+                      className="about-value-chevron"
+                      size={19}
+                      aria-hidden="true"
+                    />
                   </button>
-
-                  {/* Contenu dépliable */}
                   <div
-                    className={`
-                      grid transition-all duration-300 ease-in-out
-                      ${isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}
-                    `}
+                    className="about-value-panel"
+                    id={detailsId}
+                    role="region"
+                    aria-labelledby={headingId}
+                    aria-hidden={!isOpen}
                   >
-                    <div className="overflow-hidden">
-                      <div
-                        className="px-5 pb-5 text-sm leading-relaxed text-left"
-                        style={{ color: C.sub }}
-                      >
-                        {value.content}
-                      </div>
+                    <div className="about-value-panel-inner">
+                      <p>{value.content}</p>
                     </div>
                   </div>
-
-                </div>
+                </article>
               );
             })}
-
           </div>
-        </div>
+        </section>
 
-        {/* Localisation */}
-        <div className="mt-14 text-center">
-          <p style={{ color: C.sub }}>
-            📍 Brazzaville, République du Congo
-          </p>
-        </div>
-
+        <p className="about-location" data-about-reveal>
+          <MapPin size={16} aria-hidden="true" />
+          Brazzaville, République du Congo
+        </p>
       </div>
     </section>
   );

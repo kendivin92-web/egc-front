@@ -148,7 +148,7 @@ export default function MemberLogin() {
           }}
           aria-label="Retour"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
+          <svg className="site-icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="m15 18-6-6 6-6" />
           </svg>
         </button>

@@ -1,0 +1,705 @@
+.give-payment-page.is-editorial {
+  --give-editorial-ink: #1a1a1a;
+  --give-editorial-muted: #555;
+  --give-editorial-paper: #fff;
+  --give-editorial-soft: #f7f7f7;
+  --give-editorial-black: #0d0d0d;
+  --give-editorial-gold: #c9a24d;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100%;
+  padding: 22px clamp(16px, 4vw, 48px) 48px;
+  background: var(--give-editorial-paper);
+  color: var(--give-editorial-ink);
+  font-family: Inter, Arial, sans-serif;
+  text-align: left;
+}
+
+.give-payment-page.is-editorial .give-payment-page-heading {
+  width: min(1120px, 100%);
+  margin: 16px auto 28px;
+}
+
+.give-payment-page.is-editorial .give-payment-page-heading > span {
+  display: block;
+  margin-bottom: 12px;
+  color: #806124;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+}
+
+.give-payment-page.is-editorial .give-payment-choice-heading {
+  max-width: 860px;
+  margin: 0;
+  color: var(--give-editorial-ink);
+  font-family: "Plus Jakarta Sans", Inter, Arial, sans-serif;
+  font-size: clamp(2rem, 4vw, 3.25rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.08;
+  text-align: left;
+}
+
+.give-payment-page.is-editorial .give-payment-page-heading > p {
+  max-width: 620px;
+  margin: 14px 0 0;
+  color: var(--give-editorial-muted);
+  font-size: 16px;
+  line-height: 1.65;
+}
+
+.give-payment-page.is-editorial .give-payment-carousel {
+  box-sizing: border-box;
+  width: min(1200px, 100%);
+  height: clamp(350px, 40vw, 510px);
+  min-height: 0;
+  margin: 0 auto;
+  overflow: hidden;
+  border: 1px solid #e5e5e5;
+  border-radius: 2px;
+  background: var(--give-editorial-soft);
+  box-shadow: none;
+  perspective: none;
+}
+
+.give-payment-page.is-editorial .give-payment-carousel::before,
+.give-payment-page.is-editorial .give-payment-carousel::after {
+  display: none;
+}
+
+.give-payment-page.is-editorial .give-payment-card {
+  appearance: none;
+  box-sizing: border-box;
+  width: min(540px, calc(100% - 300px));
+  height: clamp(270px, 31vw, 400px);
+  gap: 12px;
+  overflow: hidden;
+  padding: 14px;
+  border: 1px solid #e5e5e5;
+  border-radius: 2px;
+  background: var(--give-editorial-paper);
+  box-shadow: none;
+  color: var(--give-editorial-ink);
+  cursor: pointer;
+  font: inherit;
+  transition:
+    transform 380ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 380ms ease,
+    border-color 300ms ease,
+    box-shadow 300ms ease;
+}
+
+.give-payment-page.is-editorial .give-payment-card.is-prev {
+  opacity: 0.88;
+  pointer-events: auto;
+  transform: translate(-50%, -50%) translateX(-58%) scale(0.82);
+}
+
+.give-payment-page.is-editorial .give-payment-card.is-current {
+  z-index: 2;
+  opacity: 1;
+  border-color: var(--give-editorial-gold);
+  transform: translate(-50%, -50%);
+}
+
+.give-payment-page.is-editorial .give-payment-card.is-next {
+  opacity: 0.88;
+  pointer-events: auto;
+  transform: translate(-50%, -50%) translateX(58%) scale(0.82);
+}
+
+.give-payment-page.is-editorial .give-payment-card.is-prev:hover {
+  transform: translate(-50%, -50%) translateX(-58%) scale(0.82) !important;
+}
+
+.give-payment-page.is-editorial .give-payment-card.is-current:hover {
+  transform: translate(-50%, -50%) !important;
+}
+
+.give-payment-page.is-editorial .give-payment-card.is-next:hover {
+  transform: translate(-50%, -50%) translateX(58%) scale(0.82) !important;
+}
+
+.give-payment-page.is-editorial .give-payment-card:hover {
+  filter: none !important;
+  box-shadow: none !important;
+}
+
+.give-payment-page.is-editorial .give-payment-card:focus-visible,
+.give-payment-page.is-editorial .give-payment-carousel-arrow:focus-visible,
+.give-payment-page.is-editorial .give-payment-carousel-dots button:focus-visible,
+.give-payment-page.is-editorial .give-selected-payment-back:focus-visible,
+.give-payment-page.is-editorial .give-donation-form-submit:focus-visible {
+  outline: 2px solid var(--give-editorial-gold);
+  outline-offset: 3px;
+}
+
+.give-payment-page.is-editorial .give-payment-card-image {
+  width: 100%;
+  flex: 1 1 0;
+  min-height: 0;
+  object-fit: contain;
+  filter: none;
+  transition:
+    transform 700ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 700ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.give-payment-page.is-editorial .give-payment-card:hover .give-payment-card-image {
+  filter: none !important;
+  transform: none !important;
+}
+
+.give-payment-page.is-editorial .give-payment-card-copy {
+  width: 100%;
+}
+
+.give-payment-page.is-editorial .give-payment-card-details {
+  min-height: 88px;
+  padding: 12px 14px;
+  border: 1px solid #e5e5e5;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.give-payment-page.is-editorial .give-payment-card.is-current .give-payment-card-details {
+  border-color: var(--give-editorial-gold);
+}
+
+.give-payment-page.is-editorial .give-payment-card-copy small {
+  color: #806124;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+}
+
+.give-payment-page.is-editorial .give-payment-card-copy h2 {
+  margin: 5px 0 3px;
+  color: var(--give-editorial-ink);
+  font-family: "Plus Jakarta Sans", Inter, Arial, sans-serif;
+  font-size: clamp(18px, 2vw, 22px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.give-payment-page.is-editorial .give-payment-card-copy p {
+  margin: 0;
+  color: var(--give-editorial-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.give-payment-page.is-editorial .give-payment-card-choose {
+  display: flex;
+  min-height: 44px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  border: 1px solid var(--give-editorial-black);
+  border-radius: 2px;
+  background: var(--give-editorial-black);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  transition: background 300ms ease, color 300ms ease;
+}
+
+.give-payment-page.is-editorial .give-payment-card-choose:hover {
+  filter: none;
+  transform: none;
+}
+
+.give-payment-page.is-editorial .give-payment-card:focus-visible .give-payment-card-choose {
+  border-color: var(--give-editorial-gold);
+  background: var(--give-editorial-gold);
+  color: var(--give-editorial-black);
+}
+
+.give-payment-page.is-editorial .give-payment-position {
+  margin: 20px 0 0;
+  color: #806124;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-align: center;
+}
+
+.give-payment-page.is-editorial .give-payment-carousel-dots {
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0 28px;
+}
+
+.give-payment-page.is-editorial .give-payment-carousel-dots button {
+  position: relative;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+}
+
+.give-payment-page.is-editorial .give-payment-carousel-dots button::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 8px;
+  background: #b6b6b6;
+  content: "";
+  transition: width 300ms ease, background 300ms ease;
+}
+
+.give-payment-page.is-editorial .give-payment-carousel-dots button.is-active::before {
+  width: 24px;
+  background: var(--give-editorial-gold);
+}
+
+.give-payment-page.is-editorial .give-selected-payment-layout {
+  width: min(1120px, 100%);
+  flex: 0 0 auto;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: clamp(24px, 5vw, 72px);
+  padding: 14px 0 34px;
+}
+
+.give-payment-page.is-editorial .give-selected-payment-card-column {
+  gap: 18px;
+}
+
+.give-payment-page.is-editorial .give-selected-payment-back {
+  min-height: 44px;
+  justify-self: start;
+  padding: 8px 14px;
+  border: 1px solid #d5d5d5;
+  border-radius: 2px;
+  background: #fff;
+  color: var(--give-editorial-black);
+  font: 600 12px Inter, Arial, sans-serif;
+  cursor: pointer;
+  transition: transform 300ms cubic-bezier(0.16, 1, 0.3, 1), background 300ms ease, color 300ms ease;
+}
+
+.give-payment-page.is-editorial .give-selected-payment-back:hover {
+  transform: translateY(-2px);
+  border-color: var(--give-editorial-black);
+  background: var(--give-editorial-black);
+  color: #fff;
+}
+
+.give-payment-page.is-editorial .give-selected-payment-card-stage {
+  width: min(100%, 440px);
+  perspective: 1000px;
+}
+
+.give-payment-page.is-editorial .give-selected-payment-card-face {
+  border-radius: 2px;
+}
+
+.give-payment-page.is-editorial .give-selected-payment-card {
+  transition: transform 380ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.give-payment-page.is-editorial .give-selected-payment-card-back {
+  background: var(--give-editorial-black);
+  box-shadow: none;
+  color: #fff;
+}
+
+.give-payment-page.is-editorial .give-selected-payment-card-back::before {
+  background: #c9a24d;
+}
+
+.give-payment-page.is-editorial .give-selected-payment-card-front img {
+  object-fit: contain;
+}
+
+.give-payment-page.is-editorial .give-selected-payment-hint {
+  color: var(--give-editorial-muted);
+  font-size: 13px;
+}
+
+.give-payment-page.is-editorial .give-donation-form {
+  width: 100%;
+  max-width: 560px;
+  margin: 0;
+  padding: clamp(22px, 3vw, 34px);
+  border: 1px solid #e5e5e5;
+  border-top: 1px solid #e5e5e5;
+  border-radius: 2px;
+  background: #f7f7f7;
+  box-shadow: none;
+  color: var(--give-editorial-ink);
+}
+
+.give-payment-page.is-editorial .give-donation-form.is-dark {
+  border-color: #e5e5e5;
+  background: #f7f7f7;
+  color: var(--give-editorial-ink);
+}
+
+.give-payment-page.is-editorial .give-donation-form-heading small {
+  color: #806124;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+}
+
+.give-payment-page.is-editorial .give-donation-form-heading h2 {
+  margin: 8px 0;
+  color: var(--give-editorial-ink);
+  font-family: "Plus Jakarta Sans", Inter, Arial, sans-serif;
+  font-size: clamp(1.5rem, 2.4vw, 2rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.give-payment-page.is-editorial .give-donation-form-heading p {
+  margin-bottom: 22px;
+  color: var(--give-editorial-muted);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.give-payment-page.is-editorial .give-donation-form-field {
+  color: var(--give-editorial-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.give-payment-page.is-editorial .give-donation-form-field input,
+.give-payment-page.is-editorial .give-donation-form.is-dark .give-donation-form-field input {
+  min-height: 48px;
+  border: 1px solid #d5d5d5;
+  border-radius: 2px;
+  background: #fff;
+  color: var(--give-editorial-ink);
+  font: 500 15px Inter, Arial, sans-serif;
+}
+
+.give-payment-page.is-editorial .give-donation-form-field input:focus-visible {
+  border-color: var(--give-editorial-gold);
+  outline: 2px solid rgb(201 162 77 / 35%);
+  outline-offset: 2px;
+}
+
+.give-payment-page.is-editorial .give-donation-form-submit {
+  min-height: 48px;
+  margin-top: 18px;
+  padding: 10px 18px;
+  border: 1px solid var(--give-editorial-black);
+  border-radius: 2px;
+  background: var(--give-editorial-black);
+  color: #fff;
+  font: 600 12px Inter, Arial, sans-serif;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    transform 300ms cubic-bezier(0.16, 1, 0.3, 1),
+    background 300ms ease,
+    color 300ms ease;
+}
+
+.give-payment-page.is-editorial .give-donation-form-submit:hover:not(:disabled) {
+  transform: translateY(-2px);
+  background: var(--give-editorial-gold);
+  color: var(--give-editorial-black);
+  filter: none;
+}
+
+.give-payment-page.is-editorial .give-donation-form-submit:disabled {
+  opacity: 0.65;
+}
+
+.give-payment-page.is-editorial .give-payment-preview-card-field {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #d5d5d5;
+  border-radius: 2px;
+  background: #fff;
+}
+
+.give-payment-page.is-editorial .give-payment-preview-card-field span,
+.give-payment-page.is-editorial .give-payment-preview-card-field strong {
+  color: var(--give-editorial-ink);
+}
+
+.give-payment-page.is-editorial .give-payment-preview-card-field span {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.give-payment-page.is-editorial .give-payment-preview-card-field strong {
+  font-size: 17px;
+}
+
+.give-payment-page.is-editorial .give-payment-verse {
+  width: min(760px, 100%);
+  box-sizing: border-box;
+  margin: 22px auto 0;
+  padding: 24px clamp(18px, 4vw, 36px);
+  border: 1px solid #e5e5e5;
+  border-left: 2px solid var(--give-editorial-gold);
+  background: #f7f7f7;
+  text-align: left;
+}
+
+.give-payment-page.is-editorial .give-payment-verse p {
+  margin: 0;
+  color: var(--give-editorial-ink);
+  font-size: 16px;
+  line-height: 1.7;
+}
+
+.give-payment-page.is-editorial .give-payment-verse cite {
+  display: block;
+  margin-top: 12px;
+  color: #806124;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.give-payment-page.is-editorial [data-give-reveal] {
+  opacity: 0;
+  transform: translateY(24px);
+  transition:
+    opacity 700ms ease,
+    transform 700ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.give-payment-page.is-editorial [data-give-reveal].is-revealed {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (max-width: 760px) {
+  .give-payment-page.is-editorial {
+    padding: 12px 16px 36px;
+  }
+
+  .give-payment-page.is-editorial .give-payment-page-heading {
+    margin: 10px auto 22px;
+  }
+
+  .give-payment-page.is-editorial .give-payment-page-heading > p {
+    font-size: 15px;
+  }
+
+  .give-payment-page.is-editorial .give-payment-carousel {
+    height: 390px;
+  }
+
+  .give-payment-page.is-editorial .give-payment-card {
+    width: calc(100% - 112px);
+    height: 310px;
+    padding: 10px;
+  }
+
+  .give-payment-page.is-editorial .give-payment-card.is-prev,
+  .give-payment-page.is-editorial .give-payment-card.is-next {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .give-payment-page.is-editorial .give-payment-carousel-arrow {
+    top: 50%;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 1px solid #d5d5d5;
+    border-radius: 2px;
+    background: #fff;
+    box-shadow: none;
+    color: var(--give-editorial-black);
+    transform: translateY(-50%);
+    transition: transform 300ms cubic-bezier(0.16, 1, 0.3, 1), background 300ms ease, color 300ms ease;
+  }
+
+  .give-payment-page.is-editorial .give-payment-carousel-arrow:hover {
+    transform: translateY(calc(-50% - 2px));
+    background: var(--give-editorial-black);
+    color: #fff;
+  }
+
+  .give-payment-page.is-editorial .give-payment-carousel-arrow.is-prev {
+    left: 8px;
+  }
+
+  .give-payment-page.is-editorial .give-payment-carousel-arrow.is-next {
+    right: 8px;
+  }
+
+  .give-payment-page.is-editorial .give-selected-payment-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    padding: 8px 0 28px;
+  }
+
+  .give-payment-page.is-editorial .give-selected-payment-card-column {
+    justify-items: stretch;
+  }
+
+  .give-payment-page.is-editorial .give-selected-payment-card-stage {
+    justify-self: center;
+    width: min(100%, 440px);
+  }
+
+  .give-payment-page.is-editorial .give-selected-payment-layout .give-donation-form,
+  .give-payment-page.is-editorial .give-selected-payment-layout .give-payment-preview {
+    max-width: none;
+  }
+}
+
+@media (max-width: 420px) {
+  .give-payment-page.is-editorial .give-payment-card {
+    width: calc(100% - 88px);
+    height: 292px;
+  }
+
+  .give-payment-page.is-editorial .give-payment-card-details {
+    min-height: 84px;
+    padding: 10px;
+  }
+
+  .give-payment-page.is-editorial .give-payment-card-copy h2 {
+    font-size: 17px;
+  }
+
+  .give-payment-page.is-editorial .give-payment-carousel-arrow.is-prev {
+    left: 5px;
+  }
+
+  .give-payment-page.is-editorial .give-payment-carousel-arrow.is-next {
+    right: 5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .give-payment-page.is-editorial [data-give-reveal] {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .give-payment-page.is-editorial .give-payment-card,
+  .give-payment-page.is-editorial .give-payment-card-image,
+  .give-payment-page.is-editorial .give-payment-carousel-arrow,
+  .give-payment-page.is-editorial .give-payment-carousel-dots button::before,
+  .give-payment-page.is-editorial .give-selected-payment-back,
+  .give-payment-page.is-editorial .give-selected-payment-card,
+  .give-payment-page.is-editorial .give-donation-form-submit {
+    transition: none;
+  }
+}
+
+.app-web.app-secondary-editorial .site-page-frame-give .give-payment-page.is-editorial {
+  background: #fff !important;
+  color: #1a1a1a !important;
+}
+
+.app-web.app-secondary-editorial .site-page-frame-give .give-payment-page.is-editorial .give-payment-carousel {
+  border-color: #e5e5e5 !important;
+  border-radius: 2px !important;
+  background: #f7f7f7 !important;
+  box-shadow: none !important;
+}
+
+.app-web.app-secondary-editorial .site-page-frame-give .give-payment-page.is-editorial .give-payment-card {
+  border-color: #e5e5e5 !important;
+  border-radius: 2px !important;
+  background: #fff !important;
+  color: #1a1a1a !important;
+  box-shadow: none !important;
+}
+
+.app-web.app-secondary-editorial .site-page-frame-give .give-payment-page.is-editorial .give-payment-card.is-current {
+  border-color: #c9a24d !important;
+}
+
+.app-web.app-secondary-editorial .site-page-frame-give .give-payment-page.is-editorial .give-payment-card-details {
+  border-color: #e5e5e5 !important;
+  border-radius: 2px !important;
+  background: #fff !important;
+  box-shadow: none !important;
+}
+
+.app-web.app-secondary-editorial .site-page-frame-give .give-payment-page.is-editorial .give-selected-payment-layout .give-donation-form,
+.app-web.app-secondary-editorial .site-page-frame-give .give-payment-page.is-editorial .give-payment-verse {
+  border-color: #e5e5e5 !important;
+  border-radius: 2px !important;
+  background: #f7f7f7 !important;
+  box-shadow: none !important;
+  color: #1a1a1a !important;
+}
+
+html[data-platform="web"] .app-web.app-video-design-preview-dark .site-page-frame-give .give-payment-page.is-editorial {
+  background: #fff !important;
+  color: #1a1a1a !important;
+}
+
+html[data-platform="web"] .app-web.app-video-design-preview-dark .site-page-frame-give .give-payment-page.is-editorial .give-payment-carousel {
+  height: clamp(350px, 40vw, 510px) !important;
+  min-height: 0 !important;
+  border: 1px solid #e5e5e5 !important;
+  border-radius: 2px !important;
+  background: #f7f7f7 !important;
+  box-shadow: none !important;
+}
+
+html[data-platform="web"] .app-web.app-video-design-preview-dark .site-page-frame-give .give-payment-page.is-editorial .give-payment-card,
+html[data-platform="web"] .app-web.app-video-design-preview-dark .site-page-frame-give .give-payment-page.is-editorial .give-payment-card-details {
+  border-color: #e5e5e5 !important;
+  border-radius: 2px !important;
+  background: #fff !important;
+  color: #1a1a1a !important;
+  box-shadow: none !important;
+}
+
+html[data-platform="web"] .app-web.app-video-design-preview-dark .site-page-frame-give .give-payment-page.is-editorial .give-payment-card.is-current {
+  border-color: #c9a24d !important;
+}
+
+html[data-platform="web"] .app-web.app-video-design-preview-dark .site-page-frame-give .give-payment-page.is-editorial .give-selected-payment-layout .give-donation-form,
+html[data-platform="web"] .app-web.app-video-design-preview-dark .site-page-frame-give .give-payment-page.is-editorial .give-payment-verse {
+  border-color: #e5e5e5 !important;
+  border-radius: 2px !important;
+  background: #f7f7f7 !important;
+  color: #1a1a1a !important;
+  box-shadow: none !important;
+}
+
+html[data-platform="web"] .app-web.app-video-design-preview-dark .site-page-frame-give .give-payment-page.is-editorial .give-payment-card-copy h2,
+html[data-platform="web"] .app-web.app-video-design-preview-dark .site-page-frame-give .give-payment-page.is-editorial .give-payment-card-copy p,
+html[data-platform="web"] .app-web.app-video-design-preview-dark .site-page-frame-give .give-payment-page.is-editorial .give-donation-form :is(h2, p, label),
+html[data-platform="web"] .app-web.app-video-design-preview-dark .site-page-frame-give .give-payment-page.is-editorial .give-payment-verse p {
+  color: #1a1a1a !important;
+}
+
+html[data-platform="web"] .app-web.app-video-design-preview:not(.app-video-design-preview-dark) .site-page-frame-give .give-payment-page.is-editorial {
+  background: #fff !important;
+  color: #1a1a1a !important;
+}
+
+html[data-theme="light"][data-platform="web"] .app-web.app-video-design-preview:not(.app-video-design-preview-dark) .site-page-frame-give .give-payment-page.is-editorial .give-payment-carousel {
+  border-color: #e5e5e5 !important;
+  background: #f7f7f7 !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="light"][data-platform="web"] .app-web.app-video-design-preview:not(.app-video-design-preview-dark) .site-page-frame-give .give-payment-page.is-editorial .give-payment-card {
+  border-color: #e5e5e5 !important;
+  background: #fff !important;
+  color: #1a1a1a !important;
+}

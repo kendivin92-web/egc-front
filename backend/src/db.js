@@ -70,6 +70,7 @@ export function openDatabase(databasePath) {
       profile_photo_filename TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      last_seen_at TEXT NOT NULL DEFAULT '',
       UNIQUE (activity_key, normalized_phone)
     );
 
@@ -137,6 +138,7 @@ export function openDatabase(databasePath) {
       countdown_enabled INTEGER NOT NULL DEFAULT 0 CHECK (countdown_enabled IN (0, 1)),
       direct_day TEXT NOT NULL DEFAULT '',
       direct_time TEXT NOT NULL DEFAULT '',
+      expires_at TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
@@ -263,6 +265,9 @@ export function openDatabase(databasePath) {
   if (!announcementColumns.has("direct_time")) {
     db.exec("ALTER TABLE announcements ADD COLUMN direct_time TEXT NOT NULL DEFAULT ''");
   }
+  if (!announcementColumns.has("expires_at")) {
+    db.exec("ALTER TABLE announcements ADD COLUMN expires_at TEXT NOT NULL DEFAULT ''");
+  }
 
   const registrationColumns = new Set(
     db.prepare("PRAGMA table_info(registrations)").all().map((column) => column.name),
@@ -314,6 +319,9 @@ export function openDatabase(databasePath) {
   if (!registrationColumns.has("profile_photo_filename")) {
     db.exec("ALTER TABLE registrations ADD COLUMN profile_photo_filename TEXT NOT NULL DEFAULT ''");
   }
+  if (!registrationColumns.has("last_seen_at")) {
+    db.exec("ALTER TABLE registrations ADD COLUMN last_seen_at TEXT NOT NULL DEFAULT ''");
+  }
   db.prepare(`
     UPDATE registrations
     SET activity_key = 'membership:egc-mobile',
@@ -340,6 +348,85 @@ export function openDatabase(databasePath) {
       db.exec(`ALTER TABLE testimonies ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`);
     }
   }
+  for (const table of [
+    "registrations",
+    "prayer_requests",
+    "testimonies",
+    "donation_intents",
+    "visit_plans",
+  ]) {
+    const columns = new Set(
+      db.prepare(`PRAGMA table_info(${table})`).all().map((column) => column.name),
+    );
+    if (!columns.has("member_id")) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN member_id INTEGER REFERENCES registrations(id) ON DELETE SET NULL`);
+    }
+  }
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS member_app_data (
+      member_id INTEGER NOT NULL,
+      data_key TEXT NOT NULL,
+      value_json TEXT NOT NULL,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (member_id, data_key),
+      FOREIGN KEY (member_id) REFERENCES registrations(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS member_messages (
+      id INTEGER PRIMARY KEY,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      audience_json TEXT NOT NULL,
+      created_by INTEGER,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (created_by) REFERENCES admins(id) ON DELETE SET NULL
+    );
+    CREATE TABLE IF NOT EXISTS member_message_recipients (
+      message_id INTEGER NOT NULL,
+      member_id INTEGER NOT NULL,
+      read_at TEXT NOT NULL DEFAULT '',
+      PRIMARY KEY (message_id, member_id),
+      FOREIGN KEY (message_id) REFERENCES member_messages(id) ON DELETE CASCADE,
+      FOREIGN KEY (member_id) REFERENCES registrations(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS registrations_member_id
+      ON registrations(member_id, id DESC);
+    CREATE INDEX IF NOT EXISTS registrations_last_seen_at
+      ON registrations(last_seen_at DESC)
+      WHERE last_seen_at <> '';
+    CREATE INDEX IF NOT EXISTS member_message_recipients_member
+      ON member_message_recipients(member_id, message_id DESC);
+    CREATE INDEX IF NOT EXISTS prayer_requests_member_id
+      ON prayer_requests(member_id, id DESC);
+    CREATE INDEX IF NOT EXISTS testimonies_member_id
+      ON testimonies(member_id, id DESC);
+    CREATE INDEX IF NOT EXISTS donations_member_id
+      ON donation_intents(member_id, id DESC);
+    CREATE INDEX IF NOT EXISTS visit_plans_member_id
+      ON visit_plans(member_id, id DESC);
+  `);
+  db.prepare(`
+    UPDATE registrations
+    SET member_id = (
+      SELECT member.id
+      FROM registrations AS member
+      WHERE member.activity_key = 'membership:egc-mobile'
+        AND member.normalized_phone = registrations.normalized_phone
+      LIMIT 1
+    )
+    WHERE registration_kind = 'formation'
+      AND member_id IS NULL
+  `).run();
+  db.prepare(`
+    UPDATE donation_intents
+    SET member_id = (
+      SELECT member.id
+      FROM registrations AS member
+      WHERE member.activity_key = 'membership:egc-mobile'
+        AND member.normalized_phone = donation_intents.normalized_phone
+      LIMIT 1
+    )
+    WHERE member_id IS NULL
+  `).run();
   db.exec(`
     CREATE INDEX IF NOT EXISTS testimonies_published_id
       ON testimonies(published, id DESC);

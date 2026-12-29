@@ -1,0 +1,328 @@
+.live-editorial-next-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 9px;
+  padding: 22px 24px;
+  border: 1px solid rgb(255 255 255 / 15%) !important;
+  border-radius: 2px !important;
+  background: #0d0d0d !important;
+  color: #ffffff;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 24%);
+  transition: border-color 300ms ease, background-color 300ms ease;
+}
+
+.live-editorial-next-card:not(.is-compact) {
+  animation: next-live-countdown-enter 500ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.live-editorial-next-card:hover {
+  border-color: rgb(201 162 77 / 60%);
+}
+
+.live-editorial-countdown-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.live-editorial-countdown-kicker {
+  color: #c9a24d !important;
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.25em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.live-editorial-countdown-title {
+  color: #ffffff !important;
+  font-family: "Plus Jakarta Sans", Inter, "Segoe UI", sans-serif !important;
+  font-size: clamp(18px, 2vw, 22px);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.live-editorial-countdown-schedule {
+  color: #d4d4d4 !important;
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.live-editorial-next-card.is-live {
+  border-color: rgb(201 162 77 / 68%);
+}
+
+.live-editorial-countdown-units {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin: 3px 0;
+}
+
+.live-editorial-countdown-unit {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 3px;
+  border: 1px solid rgb(255 255 255 / 10%) !important;
+  border-radius: 2px !important;
+  background: #181818 !important;
+  transition: border-color 300ms ease;
+}
+
+.live-editorial-countdown-unit:hover {
+  border-color: rgb(201 162 77 / 60%);
+}
+
+.live-editorial-countdown-unit > strong {
+  color: #ffffff !important;
+  font-family: "Plus Jakarta Sans", Inter, "Segoe UI", sans-serif !important;
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.live-editorial-countdown-unit > span {
+  color: #c9a24d !important;
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.2;
+}
+
+.live-editorial-countdown-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.live-editorial-countdown-action,
+.live-editorial-countdown-live-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid rgb(255 255 255 / 25%);
+  border-radius: 2px !important;
+  background: transparent !important;
+  color: #ffffff !important;
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+  text-transform: uppercase;
+  transition:
+    background-color 300ms ease,
+    border-color 300ms ease,
+    color 300ms ease,
+    transform 300ms cubic-bezier(0.16, 1, 0.3, 1);
+  cursor: pointer;
+}
+
+.live-editorial-countdown-action.is-primary,
+.live-editorial-countdown-live-link.is-primary {
+  border-color: #c9a24d !important;
+  background: #c9a24d !important;
+  color: #0d0d0d !important;
+}
+
+.live-editorial-countdown-action.is-primary:hover,
+.live-editorial-countdown-live-link.is-primary:hover {
+  border-color: #e0bd70 !important;
+  background: #e0bd70 !important;
+  color: #0d0d0d !important;
+}
+
+.live-editorial-countdown-action.is-secondary,
+.live-editorial-countdown-live-link.is-secondary {
+  justify-content: flex-start;
+  border-color: rgb(255 255 255 / 25%) !important;
+  background: transparent !important;
+  color: #ffffff !important;
+}
+
+.live-editorial-countdown-action.is-secondary:hover,
+.live-editorial-countdown-live-link.is-secondary:hover {
+  border-color: #ffffff !important;
+  background: #ffffff !important;
+  color: #0d0d0d !important;
+}
+
+.live-editorial-countdown-action:hover,
+.live-editorial-countdown-live-link:hover {
+  transform: translateY(-2px);
+}
+
+.live-editorial-countdown-action svg {
+  flex: 0 0 auto;
+}
+
+.live-editorial-countdown-arrow {
+  flex: 0 0 auto;
+  margin-left: auto;
+  transition: transform 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.live-editorial-countdown-action:hover .live-editorial-countdown-arrow,
+.live-editorial-countdown-live-link:hover .live-editorial-countdown-arrow {
+  transform: translateX(6px);
+}
+
+.live-editorial-countdown-simulate {
+  min-height: 36px;
+  border: 1px dashed rgb(255 255 255 / 25%);
+  border-radius: 2px !important;
+  background: transparent !important;
+  color: #d4d4d4 !important;
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  transition: border-color 300ms ease, color 300ms ease, transform 300ms ease;
+  cursor: pointer;
+}
+
+.live-editorial-countdown-simulate:hover {
+  transform: translateY(-2px);
+  border-color: #c9a24d;
+  color: #ffffff !important;
+}
+
+.live-editorial-countdown-feedback {
+  min-height: 1em;
+  margin: 0;
+  color: #d4d4d4 !important;
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.live-editorial-countdown-action:focus-visible,
+.live-editorial-countdown-live-link:focus-visible,
+.live-editorial-countdown-simulate:focus-visible {
+  outline: 2px solid #e0bd70;
+  outline-offset: 3px;
+}
+
+.live-editorial-next-card.is-compact {
+  width: 100%;
+  max-width: 700px;
+  flex: 0 1 700px;
+  padding: clamp(18px, 2vw, 24px);
+  background: #111111 !important;
+}
+
+.live-editorial-next-card.is-compact .live-editorial-countdown-units {
+  gap: 7px;
+  margin: 5px 0;
+}
+
+.live-editorial-next-card.is-compact .live-editorial-countdown-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.live-editorial-next-card.is-compact .live-editorial-countdown-action,
+.live-editorial-next-card.is-compact .live-editorial-countdown-live-link {
+  min-width: 0;
+  min-height: 42px;
+  padding: 0 10px;
+  font-size: 9px;
+  letter-spacing: 0.035em;
+}
+
+.live-editorial-next-card.is-compact .live-editorial-countdown-live-link.is-primary {
+  justify-content: center;
+}
+
+.live-editorial-next-card.is-compact .live-editorial-countdown-feedback:empty {
+  display: none;
+}
+
+html[data-platform="web"] .app-web.app-secondary-editorial .site-page-frame-live .web-live-page-editorial .live-editorial-next-card {
+  border: 1px solid rgb(255 255 255 / 15%) !important;
+  border-radius: 2px !important;
+  background: #111111 !important;
+}
+
+@keyframes next-live-countdown-enter {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 900px) {
+  .live-editorial-next-card:not(.is-compact) {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .live-editorial-next-card {
+    gap: 7px;
+    padding: 16px 18px;
+  }
+
+  .live-editorial-countdown-units {
+    gap: 4px;
+  }
+
+  .live-editorial-countdown-unit {
+    padding-right: 2px;
+    padding-left: 2px;
+  }
+
+  .live-editorial-countdown-unit > strong {
+    font-size: 17px;
+  }
+
+  .live-editorial-countdown-unit > span {
+    font-size: 7px;
+    letter-spacing: 0;
+  }
+}
+
+@media (max-width: 400px) {
+  .live-editorial-next-card.is-compact {
+    padding: 16px 13px;
+  }
+
+  .live-editorial-next-card.is-compact .live-editorial-countdown-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-editorial-next-card {
+    animation: none;
+    transition-duration: 0.01ms;
+  }
+
+  .live-editorial-countdown-action,
+  .live-editorial-countdown-live-link,
+  .live-editorial-countdown-arrow,
+  .live-editorial-countdown-simulate {
+    transition-duration: 0.01ms;
+  }
+}

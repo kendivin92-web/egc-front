@@ -28,6 +28,7 @@ const MAX_PROFILE_PHOTO_BYTES = 5 * 1024 * 1024;
 const MEMBER_APP_ACTIVITY_KEY = "membership:egc-mobile";
 const MEMBER_CHURCH_ROLES = [
   "Accueil",
+  "Intégration",
   "Chantre",
   "Sonorisation",
   "Sécurité",
@@ -120,6 +121,15 @@ const memberLoginSchema = z.object({
   identifier: z.string().trim().min(3).max(254),
   password: z.string().min(1).max(128),
 }).strict();
+const memberProfileUpdateSchema = z.object({
+  firstName: z.string().trim().min(1).max(80),
+  lastName: z.string().trim().min(1).max(80),
+  phone: z.string().trim().regex(/^\+?[\d\s().-]+$/, "Numéro de téléphone invalide").min(8).max(40),
+  email: z.string().trim().email().max(254).optional().or(z.literal("")),
+  address: z.string().trim().max(200),
+  city: z.string().trim().max(120),
+  district: z.string().trim().max(120),
+}).strict();
 const memberClaimStartSchema = z.object({
   username: z.string().trim().regex(/^EGC-[A-F0-9]{24}$/i),
 }).strict();
@@ -136,6 +146,38 @@ const memberChurchRoleSchema = z.object({
     "Département invalide.",
   ),
 }).strict();
+const memberAppDataEntrySchema = z.object({
+  key: z.string().regex(
+    /^egc_(?:bible_(?:completed_chapters|favorites|translation|history)|daily_bible_read_date|donation_history|reading_plan_completed(?:_morning|_evening)?|reading_plan_verse_progress_\d+_(?:morning|evening)_(?:last|total|reference)|invitation_(?:daily|monthly)_share|parole_saved_episodes_v1)$/,
+  ),
+  value: z.union([
+    z.string().max(30_000),
+    z.number().finite(),
+    z.boolean(),
+    z.array(z.string().max(300)).max(5_000),
+    z.null(),
+  ]),
+  updatedAt: z.number().int().positive(),
+}).strict();
+const memberAppDataSchema = z.object({
+  entries: z.array(memberAppDataEntrySchema).max(5_000),
+}).strict();
+const memberMessageSchema = z.object({
+  title: z.string().trim().min(2).max(120),
+  body: z.string().trim().min(1).max(12_000),
+  filter: z.object({
+    type: z.enum(["all", "servants", "function", "status"]),
+    value: z.string().trim().max(120).optional(),
+  }).strict(),
+}).strict().refine((message) => {
+  if (message.filter.type === "function") {
+    return MEMBER_CHURCH_ROLES.includes(message.filter.value ?? "");
+  }
+  if (message.filter.type === "status") {
+    return ["pending", "confirmed", "rejected"].includes(message.filter.value ?? "");
+  }
+  return message.filter.value === undefined || message.filter.value === "";
+}, "Le filtre des destinataires est invalide.");
 const adminMemberCreateSchema = z.object({
   firstName: z.string().trim().min(1).max(80),
   lastName: z.string().trim().min(1).max(80),
@@ -193,6 +235,8 @@ const announcementSchema = z.object({
   directTime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).or(z.literal("")).default(""),
   contenu: z.string().trim().min(1).max(3000),
   image: z.string().regex(/^\/uploads\/[0-9a-f-]+\.(png|jpg|webp)$/i).or(z.literal("")).default(""),
+  expiresAt: z.iso.datetime().or(z.literal("")).default("")
+    .transform((value) => value ? new Date(value).toISOString() : ""),
   showInCarousel: z.boolean().default(false),
   published: z.boolean().default(true),
 }).strict().refine(
@@ -207,6 +251,12 @@ const announcementSchema = z.object({
   {
     message: "Un jour et une heure valides sont nécessaires pour le compte à rebours du direct.",
     path: ["directDay"],
+  },
+).refine(
+  (announcement) => !announcement.expiresAt || Date.parse(announcement.expiresAt) > Date.now(),
+  {
+    message: "La date d’expiration doit être dans le futur.",
+    path: ["expiresAt"],
   },
 );
 
@@ -455,8 +505,9 @@ function createRegistration(
   idempotencyKey,
   statusTokenHash = "",
   submittedProfilePhotoFilename = "",
+  memberId = null,
 ) {
-  const requestHash = hashRequest(value);
+  const requestHash = hashRequest(memberId == null ? value : { value, memberId });
 
   return inTransaction(db, () => {
     const previous = findIdempotentRequest(db, idempotencyKey, "registration", requestHash);
@@ -492,7 +543,7 @@ function createRegistration(
         SET registration_kind = ?, activity_name = ?, first_name = ?, last_name = ?,
             phone = ?, email = ?, address = ?, city = ?, district = ?,
             answers_json = ?, church_status = ?, church_role = ?, status = 'pending',
-            training_status = ?,
+            training_status = ?, member_id = COALESCE(?, member_id),
             profile_photo_filename = CASE
               WHEN ? <> '' THEN ? ELSE profile_photo_filename
             END,
@@ -516,6 +567,7 @@ function createRegistration(
         value.churchStatus,
         value.churchRole,
         value.registrationKind === "formation" ? "in_progress" : "",
+        memberId,
         memberProfilePhoto,
         memberProfilePhoto,
         statusTokenHash,
@@ -529,8 +581,8 @@ function createRegistration(
           registration_kind, activity_key, activity_name, first_name, last_name,
           phone, normalized_phone, email, address, city, district, answers_json
           , church_status, church_role, training_status, formation_status_token_hash,
-          profile_photo_filename
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          profile_photo_filename, member_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         value.registrationKind,
         value.activityKey,
@@ -549,6 +601,7 @@ function createRegistration(
         value.registrationKind === "formation" ? "in_progress" : "",
         statusTokenHash,
         memberProfilePhoto,
+        memberId,
       );
       registration = db.prepare("SELECT * FROM registrations WHERE id = ?").get(result.lastInsertRowid);
       created = true;
@@ -751,9 +804,9 @@ export function createApp({
       "X-Formation-Status-Token",
     ],
     exposedHeaders: ["X-Video-Archive"],
-    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   }));
-  app.use(express.json({ limit: "32kb", strict: true }));
+  app.use(express.json({ limit: "512kb", strict: true }));
   app.use("/api/admin", (_request, response, next) => {
     response.set("Cache-Control", "no-store");
     next();
@@ -875,7 +928,7 @@ export function createApp({
     }
     const member = db.prepare(`
       SELECT id, first_name, last_name, phone, email, status, profile_photo_filename,
-             church_status, church_role,
+             address, city, district, church_status, church_role,
              CASE WHEN church_role <> '' AND church_role_status = ''
                THEN 'approved' ELSE church_role_status END AS church_role_status
       FROM registrations
@@ -887,6 +940,13 @@ export function createApp({
     }
     request.member = member;
     next();
+  };
+  const optionalAuthenticateMember = (request, response, next) => {
+    if (!request.get("Authorization")) {
+      next();
+      return;
+    }
+    authenticateMember(request, response, next);
   };
 
   const hasAdminPermission = (admin, permission) =>
@@ -1109,13 +1169,18 @@ export function createApp({
   }));
 
   app.get("/api/annonces", (_request, response) => {
+    db.prepare(`
+      DELETE FROM announcements
+      WHERE expires_at != '' AND julianday(expires_at) <= julianday('now')
+    `).run();
     const announcements = db.prepare(`
       SELECT id, title, type, date, lieu, orateur,
              orateur_image AS orateurImage, freq, contenu, image,
              show_in_carousel AS showInCarousel,
              countdown_enabled AS countdownEnabled,
              direct_day AS directDay,
-             direct_time AS directTime
+             direct_time AS directTime,
+             expires_at AS expiresAt
       FROM announcements WHERE published = 1 ORDER BY id DESC
     `).all().map((announcement) => ({
       ...announcement,
@@ -1126,7 +1191,7 @@ export function createApp({
     response.json(announcements);
   });
 
-  app.post("/api/prayers", publicWriteLimit, (request, response) => {
+  app.post("/api/prayers", publicWriteLimit, optionalAuthenticateMember, (request, response) => {
     const parsed = z.object({
       name: z.string().trim().max(120).default(""),
       phone: z.string().trim().max(40).default(""),
@@ -1139,13 +1204,19 @@ export function createApp({
     }
     const value = parsed.data;
     const result = db.prepare(`
-      INSERT INTO prayer_requests (name, phone, request, anonymous)
-      VALUES (?, ?, ?, ?)
-    `).run(value.anonymous ? "" : value.name, value.anonymous ? "" : value.phone, value.request, value.anonymous ? 1 : 0);
+      INSERT INTO prayer_requests (name, phone, request, anonymous, member_id)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(
+      value.anonymous ? "" : value.name,
+      value.anonymous ? "" : value.phone,
+      value.request,
+      value.anonymous ? 1 : 0,
+      request.member?.id ?? null,
+    );
     response.status(201).json({ id: Number(result.lastInsertRowid), status: "pending" });
   });
 
-  app.post("/api/testimonies", publicWriteLimit, parseTestimonyAudio, async (request, response, next) => {
+  app.post("/api/testimonies", publicWriteLimit, optionalAuthenticateMember, parseTestimonyAudio, async (request, response, next) => {
     const body = request.is("multipart/form-data")
       ? {
         ...request.body,
@@ -1185,8 +1256,9 @@ export function createApp({
       if (file) await writeFile(audioPath, file.buffer, { flag: "wx" });
       result = db.prepare(`
         INSERT INTO testimonies (
-          name, title, message, consent, anonymous, audio_filename, mailbox_token_hash
-        ) VALUES (?, ?, ?, 1, ?, ?, ?)
+          name, title, message, consent, anonymous, audio_filename, mailbox_token_hash,
+          member_id
+        ) VALUES (?, ?, ?, 1, ?, ?, ?, ?)
       `).run(
         value.name,
         value.title,
@@ -1194,6 +1266,7 @@ export function createApp({
         value.anonymous ? 1 : 0,
         audioFilename,
         value.mailboxToken ? hashTrackingToken(value.mailboxToken) : "",
+        request.member?.id ?? null,
       );
     } catch (error) {
       if (audioPath) {
@@ -1764,7 +1837,7 @@ export function createApp({
     }
     const activatedMember = db.prepare(`
       SELECT id, first_name, last_name, phone, email, status,
-             church_status, church_role, church_role_status
+             address, city, district, church_status, church_role, church_role_status
       FROM registrations WHERE id = ?
     `).get(member.id);
     const token = jwt.sign(
@@ -1782,6 +1855,9 @@ export function createApp({
         lastName: activatedMember.last_name,
         phone: activatedMember.phone,
         email: activatedMember.email,
+        address: activatedMember.address,
+        city: activatedMember.city,
+        district: activatedMember.district,
         churchStatus: activatedMember.church_status,
         churchRole: activatedMember.church_role,
         churchRoleStatus: activatedMember.church_role_status,
@@ -1848,6 +1924,9 @@ export function createApp({
         lastName: member.last_name,
         phone: member.phone,
         email: member.email,
+        address: member.address,
+        city: member.city,
+        district: member.district,
         churchStatus: member.church_status,
         churchRole: member.church_role,
         churchRoleStatus: member.church_role_status || (
@@ -1859,6 +1938,9 @@ export function createApp({
 
   app.get("/api/members/session", authenticateMember, (request, response) => {
     const member = request.member;
+    db.prepare(`
+      UPDATE registrations SET last_seen_at = CURRENT_TIMESTAMP WHERE id = ?
+    `).run(member.id);
     response.json({
       status: member.status,
       member: {
@@ -1867,11 +1949,244 @@ export function createApp({
         lastName: member.last_name,
         phone: member.phone,
         email: member.email,
+        address: member.address,
+        city: member.city,
+        district: member.district,
         churchStatus: member.church_status,
         churchRole: member.church_role,
         churchRoleStatus: member.church_role_status,
       },
     });
+  });
+
+  app.patch("/api/members/profile", authenticateMember, (request, response) => {
+    const parsed = memberProfileUpdateSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({ message: "Informations du profil invalides." });
+      return;
+    }
+
+    const memberId = request.member.id;
+    const normalizedPhone = normalizePhone(parsed.data.phone);
+    const phoneOwner = db.prepare(`
+      SELECT id FROM registrations
+      WHERE activity_key = ?
+        AND normalized_phone = ?
+        AND id != ?
+      LIMIT 1
+    `).get(MEMBER_APP_ACTIVITY_KEY, normalizedPhone, memberId);
+    if (phoneOwner) {
+      response.status(409).json({ message: "Ce numéro est déjà associé à un autre compte." });
+      return;
+    }
+
+    const email = parsed.data.email ?? "";
+    const emailOwner = email
+      ? db.prepare(`
+          SELECT id FROM registrations
+          WHERE activity_key = ?
+            AND email COLLATE NOCASE = ?
+            AND id != ?
+          LIMIT 1
+        `).get(MEMBER_APP_ACTIVITY_KEY, email.toLowerCase(), memberId)
+      : null;
+    if (emailOwner) {
+      response.status(409).json({ message: "Cette adresse e-mail est déjà associée à un autre compte." });
+      return;
+    }
+
+    db.prepare(`
+      UPDATE registrations
+      SET first_name = ?,
+          last_name = ?,
+          phone = ?,
+          normalized_phone = ?,
+          email = ?,
+          address = ?,
+          city = ?,
+          district = ?,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(
+      parsed.data.firstName,
+      parsed.data.lastName,
+      parsed.data.phone,
+      normalizedPhone,
+      email,
+      parsed.data.address,
+      parsed.data.city,
+      parsed.data.district,
+      memberId,
+    );
+
+    const member = db.prepare(`
+      SELECT * FROM registrations WHERE id = ?
+    `).get(memberId);
+    response.json({
+      success: true,
+      member: {
+        id: member.id,
+        firstName: member.first_name,
+        lastName: member.last_name,
+        phone: member.phone,
+        email: member.email,
+        address: member.address,
+        city: member.city,
+        district: member.district,
+        churchStatus: member.church_status,
+        churchRole: member.church_role,
+        churchRoleStatus: member.church_role_status,
+      },
+    });
+  });
+
+  app.post("/api/members/presence", authenticateMember, (request, response) => {
+    db.prepare(`
+      UPDATE registrations SET last_seen_at = CURRENT_TIMESTAMP WHERE id = ?
+    `).run(request.member.id);
+    response.status(204).end();
+  });
+
+  app.get("/api/members/app-data", authenticateMember, (request, response) => {
+    response.set("Cache-Control", "no-store");
+    const entries = db.prepare(`
+      SELECT data_key AS key, value_json, updated_at AS updatedAt
+      FROM member_app_data
+      WHERE member_id = ?
+    `).all(request.member.id).map((entry) => ({
+      key: entry.key,
+      value: JSON.parse(entry.value_json),
+      updatedAt: entry.updatedAt,
+    }));
+    response.json({ entries });
+  });
+
+  app.put("/api/members/app-data", authenticateMember, (request, response) => {
+    response.set("Cache-Control", "no-store");
+    const parsed = memberAppDataSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({ message: "Les données de progression sont invalides." });
+      return;
+    }
+    const keys = new Set();
+    const now = Date.now();
+    for (const entry of parsed.data.entries) {
+      if (
+        keys.has(entry.key) ||
+        !Number.isSafeInteger(entry.updatedAt) ||
+        entry.updatedAt > now + 5 * 60 * 1000
+      ) {
+        response.status(400).json({ message: "Une entrée de progression est invalide." });
+        return;
+      }
+      keys.add(entry.key);
+    }
+
+    const saveEntry = db.prepare(`
+      INSERT INTO member_app_data (member_id, data_key, value_json, updated_at)
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT (member_id, data_key) DO UPDATE SET
+        value_json = excluded.value_json,
+        updated_at = excluded.updated_at
+      WHERE excluded.updated_at >= member_app_data.updated_at
+    `);
+    inTransaction(db, () => {
+      for (const entry of parsed.data.entries) {
+        saveEntry.run(
+          request.member.id,
+          entry.key,
+          JSON.stringify(entry.value),
+          entry.updatedAt,
+        );
+      }
+    });
+    const entries = db.prepare(`
+      SELECT data_key AS key, value_json, updated_at AS updatedAt
+      FROM member_app_data
+      WHERE member_id = ?
+    `).all(request.member.id).map((entry) => ({
+      key: entry.key,
+      value: JSON.parse(entry.value_json),
+      updatedAt: entry.updatedAt,
+    }));
+    response.json({ entries });
+  });
+
+  app.get("/api/members/activities", authenticateMember, (request, response) => {
+    response.set("Cache-Control", "no-store");
+    const memberId = request.member.id;
+    response.json({
+      formations: db.prepare(`
+        SELECT id, activity_name AS activityName, status, training_status AS trainingStatus,
+               cancelled_at AS cancelledAt, created_at AS createdAt, updated_at AS updatedAt
+        FROM registrations
+        WHERE member_id = ? AND registration_kind = 'formation'
+        ORDER BY id DESC
+        LIMIT 100
+      `).all(memberId),
+      prayers: db.prepare(`
+        SELECT id, request, anonymous, status, created_at AS createdAt, updated_at AS updatedAt
+        FROM prayer_requests
+        WHERE member_id = ?
+        ORDER BY id DESC
+        LIMIT 100
+      `).all(memberId).map((item) => ({
+        ...item,
+        anonymous: Boolean(item.anonymous),
+      })),
+      testimonies: db.prepare(`
+        SELECT id, title, message, anonymous, admin_reply AS reply,
+               admin_reply_at AS replyUpdatedAt, created_at AS createdAt,
+               updated_at AS updatedAt
+        FROM testimonies
+        WHERE member_id = ?
+        ORDER BY id DESC
+        LIMIT 100
+      `).all(memberId).map((item) => ({
+        ...item,
+        anonymous: Boolean(item.anonymous),
+      })),
+      donations: db.prepare(`
+        SELECT id, amount_xaf AS amount, operator, status, created_at AS createdAt
+        FROM donation_intents
+        WHERE member_id = ?
+        ORDER BY id DESC
+        LIMIT 100
+      `).all(memberId),
+      visits: db.prepare(`
+        SELECT id, visit_date AS visitDate, status, created_at AS createdAt
+        FROM visit_plans
+        WHERE member_id = ?
+        ORDER BY id DESC
+        LIMIT 100
+      `).all(memberId),
+    });
+  });
+
+  app.get("/api/members/messages", authenticateMember, (request, response) => {
+    response.set("Cache-Control", "no-store");
+    const messages = db.prepare(`
+      SELECT messages.id, messages.title, messages.body,
+             messages.created_at AS createdAt, recipients.read_at AS readAt
+      FROM member_message_recipients AS recipients
+      JOIN member_messages AS messages ON messages.id = recipients.message_id
+      WHERE recipients.member_id = ?
+      ORDER BY messages.id DESC
+      LIMIT 100
+    `).all(request.member.id).map((message) => ({
+      ...message,
+      isUnread: message.readAt === "",
+    }));
+    response.json({ messages });
+  });
+
+  app.patch("/api/members/messages/read", authenticateMember, (request, response) => {
+    const updated = db.prepare(`
+      UPDATE member_message_recipients
+      SET read_at = CURRENT_TIMESTAMP
+      WHERE member_id = ? AND read_at = ''
+    `).run(request.member.id);
+    response.json({ success: true, updated: updated.changes });
   });
 
   app.post("/api/members/live/token", authenticateMember, async (request, response) => {
@@ -2003,7 +2318,7 @@ export function createApp({
     },
   );
 
-  app.post("/api/formations", publicWriteLimit, parseProfilePhoto, async (request, response) => {
+  app.post("/api/formations", publicWriteLimit, optionalAuthenticateMember, parseProfilePhoto, async (request, response) => {
     const parsed = parseRegistration(request.body, "formation");
     if (parsed.error) {
       response.status(400).json({ message: parsed.error });
@@ -2030,6 +2345,7 @@ export function createApp({
         idempotencyKey,
         statusToken ? hashTrackingToken(statusToken) : "",
         profilePhotoFilename,
+        request.member?.id ?? null,
       );
     } catch (error) {
       if (profilePhotoFilename) await removeProfilePhoto(profilePhotoFilename);
@@ -2182,7 +2498,7 @@ export function createApp({
     response.json({ testimonies, formations });
   });
 
-  app.post("/api/visits", publicWriteLimit, (request, response) => {
+  app.post("/api/visits", publicWriteLimit, optionalAuthenticateMember, (request, response) => {
     const parsed = visitPlanSchema.safeParse(request.body);
     if (!parsed.success) {
       response.status(400).json({ message: "Vérifiez les informations de votre visite." });
@@ -2192,8 +2508,9 @@ export function createApp({
     const plan = parsed.data;
     const result = db.prepare(`
       INSERT INTO visit_plans (
-        first_name, contact, visit_date, adults, children, first_visit, needs, consent
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+        first_name, contact, visit_date, adults, children, first_visit, needs, consent,
+        member_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
     `).run(
       plan.firstName,
       plan.contact,
@@ -2202,11 +2519,12 @@ export function createApp({
       plan.children,
       plan.firstVisit ? 1 : 0,
       plan.needs,
+      request.member?.id ?? null,
     );
     response.status(201).json({ success: true, id: Number(result.lastInsertRowid) });
   });
 
-  app.post("/api/pay", publicWriteLimit, (request, response) => {
+  app.post("/api/pay", publicWriteLimit, optionalAuthenticateMember, (request, response) => {
     const parsed = donationSchema.safeParse(request.body);
     if (!parsed.success) {
       response.status(400).json({ success: false, message: "Les informations du don sont invalides." });
@@ -2229,7 +2547,9 @@ export function createApp({
       amountXaf: parsed.data.amount,
       operator: parsed.data.operator,
     };
-    const requestHash = hashRequest(value);
+    const requestHash = hashRequest(
+      request.member ? { value, memberId: request.member.id } : value,
+    );
     const result = inTransaction(db, () => {
       const previous = findIdempotentRequest(db, idempotencyKey, "donation", requestHash);
       if (previous?.conflict) return { conflict: true };
@@ -2242,9 +2562,16 @@ export function createApp({
 
       const inserted = db.prepare(`
         INSERT INTO donation_intents (
-          full_name, phone, normalized_phone, amount_xaf, operator
-        ) VALUES (?, ?, ?, ?, ?)
-      `).run(value.fullName, value.phone, value.normalizedPhone, value.amountXaf, value.operator);
+          full_name, phone, normalized_phone, amount_xaf, operator, member_id
+        ) VALUES (?, ?, ?, ?, ?, ?)
+      `).run(
+        value.fullName,
+        value.phone,
+        value.normalizedPhone,
+        value.amountXaf,
+        value.operator,
+        request.member?.id ?? null,
+      );
 
       db.prepare(`
         INSERT INTO idempotency_requests (idempotency_key, request_type, request_hash, resource_id)
@@ -3141,6 +3468,10 @@ export function createApp({
   );
 
   app.get("/api/admin/annonces", requireAnnouncementManagementPermission, (request, response) => {
+    db.prepare(`
+      DELETE FROM announcements
+      WHERE expires_at != '' AND julianday(expires_at) <= julianday('now')
+    `).run();
     const announcementFilter = hasAdminPermission(request.admin, "announcements")
       ? ""
       : "WHERE type = 'Formation'";
@@ -3151,6 +3482,7 @@ export function createApp({
              countdown_enabled AS countdownEnabled,
              direct_day AS directDay,
              direct_time AS directTime,
+             expires_at AS expiresAt,
              created_at, updated_at
       FROM announcements ${announcementFilter} ORDER BY id DESC
     `).all().map((announcement) => ({
@@ -3229,8 +3561,8 @@ export function createApp({
     const result = db.prepare(`
       INSERT INTO announcements (
         title, type, date, lieu, orateur, orateur_image, freq, contenu, image,
-        show_in_carousel, published, countdown_enabled, direct_day, direct_time
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        show_in_carousel, published, countdown_enabled, direct_day, direct_time, expires_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       announcement.title,
       announcement.type,
@@ -3246,6 +3578,7 @@ export function createApp({
       announcement.countdownEnabled ? 1 : 0,
       announcement.directDay,
       announcement.directTime,
+      announcement.expiresAt,
     );
     response.status(201).json({ id: result.lastInsertRowid, ...announcement });
   });
@@ -3284,7 +3617,7 @@ export function createApp({
       UPDATE announcements
       SET title = ?, type = ?, date = ?, lieu = ?, orateur = ?, orateur_image = ?,
           freq = ?, contenu = ?, image = ?, show_in_carousel = ?, published = ?,
-          countdown_enabled = ?, direct_day = ?, direct_time = ?,
+          countdown_enabled = ?, direct_day = ?, direct_time = ?, expires_at = ?,
           updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
     `).run(
@@ -3302,6 +3635,7 @@ export function createApp({
       announcement.countdownEnabled ? 1 : 0,
       announcement.directDay,
       announcement.directTime,
+      announcement.expiresAt,
       id,
     );
     if (updated.changes === 0) {
@@ -3413,6 +3747,153 @@ export function createApp({
         username: creation.username,
       },
     });
+  });
+
+  app.post("/api/admin/messages", requireAdminPermission("members"), (request, response) => {
+    const parsed = memberMessageSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({ message: "Le courrier ou ses destinataires sont invalides." });
+      return;
+    }
+
+    const { filter } = parsed.data;
+    const conditions = [
+      "activity_key = ?",
+      "registration_kind = 'membership'",
+    ];
+    const values = [MEMBER_APP_ACTIVITY_KEY];
+    if (filter.type === "servants") {
+      conditions.push("church_role <> '' AND church_role_status IN ('', 'approved')");
+    } else if (filter.type === "function") {
+      conditions.push("church_role = ? AND church_role_status IN ('', 'approved')");
+      values.push(filter.value);
+    } else if (filter.type === "status") {
+      conditions.push("status = ?");
+      values.push(filter.value);
+    }
+    const recipients = db.prepare(`
+      SELECT id FROM registrations
+      WHERE ${conditions.join(" AND ")}
+      ORDER BY id
+    `).all(...values);
+    if (recipients.length === 0) {
+      response.status(409).json({ message: "Aucun membre ne correspond à ce filtre." });
+      return;
+    }
+
+    const messageId = inTransaction(db, () => {
+      const message = db.prepare(`
+        INSERT INTO member_messages (title, body, audience_json, created_by)
+        VALUES (?, ?, ?, ?)
+      `).run(
+        parsed.data.title,
+        parsed.data.body,
+        JSON.stringify(filter),
+        request.admin.id,
+      );
+      const insertRecipient = db.prepare(`
+        INSERT INTO member_message_recipients (message_id, member_id)
+        VALUES (?, ?)
+      `);
+      for (const recipient of recipients) {
+        insertRecipient.run(message.lastInsertRowid, recipient.id);
+      }
+      return Number(message.lastInsertRowid);
+    });
+    response.status(201).json({
+      success: true,
+      id: messageId,
+      recipientCount: recipients.length,
+    });
+  });
+
+  app.delete("/api/admin/members/:id", requireAdminPermission("members"), async (request, response, next) => {
+    const memberId = Number(request.params.id);
+    if (!Number.isSafeInteger(memberId) || memberId < 1) {
+      response.status(400).json({ message: "Identifiant de membre invalide." });
+      return;
+    }
+    try {
+      const deleted = inTransaction(db, () => {
+        const member = db.prepare(`
+          SELECT id, profile_photo_filename
+          FROM registrations
+          WHERE id = ? AND activity_key = ? AND registration_kind = 'membership'
+        `).get(memberId, MEMBER_APP_ACTIVITY_KEY);
+        if (!member) return null;
+
+        const photos = new Set(
+          [
+            member.profile_photo_filename,
+            ...db.prepare(`
+              SELECT profile_photo_filename
+              FROM registrations
+              WHERE member_id = ? AND profile_photo_filename <> ''
+            `).all(memberId).map((row) => row.profile_photo_filename),
+          ].filter(Boolean),
+        );
+        const audioFiles = db.prepare(`
+          SELECT audio_filename
+          FROM testimonies
+          WHERE member_id = ? AND audio_filename <> ''
+        `).all(memberId).map((row) => row.audio_filename);
+
+        db.prepare(`
+          DELETE FROM idempotency_requests
+          WHERE request_type = 'donation'
+            AND resource_id IN (
+              SELECT id FROM donation_intents WHERE member_id = ?
+            )
+        `).run(memberId);
+        db.prepare(`
+          DELETE FROM idempotency_requests
+          WHERE request_type = 'registration'
+            AND resource_id IN (
+              SELECT id FROM registrations WHERE member_id = ?
+            )
+        `).run(memberId);
+        db.prepare("DELETE FROM registrations WHERE member_id = ?").run(memberId);
+        db.prepare("DELETE FROM prayer_requests WHERE member_id = ?").run(memberId);
+        db.prepare("DELETE FROM testimonies WHERE member_id = ?").run(memberId);
+        db.prepare("DELETE FROM donation_intents WHERE member_id = ?").run(memberId);
+        db.prepare("DELETE FROM visit_plans WHERE member_id = ?").run(memberId);
+        db.prepare("DELETE FROM member_app_data WHERE member_id = ?").run(memberId);
+        db.prepare(`
+          DELETE FROM registrations
+          WHERE id = ? AND activity_key = ? AND registration_kind = 'membership'
+        `).run(memberId, MEMBER_APP_ACTIVITY_KEY);
+        return { photos: [...photos], audioFiles };
+      });
+      if (!deleted) {
+        response.status(404).json({ message: "Compte membre introuvable." });
+        return;
+      }
+
+      let cleanupWarnings = 0;
+      for (const filename of deleted.photos) {
+        if (!/^[0-9a-f-]+\.(jpg|png|webp)$/i.test(filename)) continue;
+        try {
+          await removeProfilePhoto(filename);
+        } catch (error) {
+          cleanupWarnings++;
+          console.error("Unable to remove a deleted member profile photo:", error);
+        }
+      }
+      for (const filename of deleted.audioFiles) {
+        if (!/^[0-9a-f-]+\.(webm|ogg|m4a|wav|mp3)$/i.test(filename)) continue;
+        try {
+          await unlink(join(testimonyAudioDirectory, filename));
+        } catch (error) {
+          if (error.code !== "ENOENT") {
+            cleanupWarnings++;
+            console.error("Unable to remove deleted member testimony audio:", error);
+          }
+        }
+      }
+      response.json({ success: true, cleanupWarnings });
+    } catch (error) {
+      next(error);
+    }
   });
 
   app.get("/api/admin/registrations", authorizeRegistrationRead, (request, response) => {
@@ -3528,7 +4009,12 @@ export function createApp({
         SELECT id, registration_kind, activity_name, first_name, last_name, phone,
                email, address, city, district, church_status, church_role,
                church_role_status,
-               member_username, profile_photo_filename <> '' AS has_profile_photo,
+               activity_key, member_username,
+               last_seen_at,
+               CASE WHEN last_seen_at <> ''
+                     AND datetime(last_seen_at) >= datetime('now', '-2 minutes')
+                 THEN 1 ELSE 0 END AS is_online,
+               profile_photo_filename <> '' AS has_profile_photo,
                CASE WHEN json_valid(answers_json)
                  THEN CAST(json_extract(answers_json, '$.telephone2') AS TEXT)
                  ELSE ''

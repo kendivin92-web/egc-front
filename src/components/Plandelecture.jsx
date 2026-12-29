@@ -19,6 +19,7 @@ import egcLogo from "../assets/logoNew-transparent.png";
 import planWelcomePhoto from "../assets/reading-plan-welcome.jpg";
 import "./ReadingPlanIntro.css";
 import "./ReadingPlanDashboard.css";
+import "./ReadingPlanEditorial.css";
 
 import planLecture from "../plan_lecture.json";
 import bible from "../bible_segond_21_fr.json";
@@ -717,49 +718,38 @@ function getLastVerseNumber(
 // ============================================================
 
 function ReadingPlanSidebar() {
+  const { pathname } = useLocation();
   const links = [
-    { label: "Accueil", to: "/", icon: <House size={18} strokeWidth={1.8} aria-hidden="true" /> },
-    { label: "Lire la Bible", to: "/LectureBible", icon: <BookOpen size={18} strokeWidth={1.8} aria-hidden="true" /> },
-    { label: "Plan de lecture", to: "/PlanDeLecture", icon: <CalendarDays size={18} strokeWidth={1.8} aria-hidden="true" />, active: true },
-    { label: "Historique", to: "/Historique", icon: <History size={18} strokeWidth={1.8} aria-hidden="true" /> },
-    { label: "Rappels", to: "/Rappel", icon: <Bell size={18} strokeWidth={1.8} aria-hidden="true" /> },
+    { label: "Accueil", to: "/", icon: <House size={17} strokeWidth={1.8} aria-hidden="true" /> },
+    { label: "Lire la Bible", to: "/LectureBible", icon: <BookOpen size={17} strokeWidth={1.8} aria-hidden="true" /> },
+    { label: "Plan de lecture", to: "/PlanDeLecture", icon: <CalendarDays size={17} strokeWidth={1.8} aria-hidden="true" /> },
+    { label: "Historique", to: "/Historique", icon: <History size={17} strokeWidth={1.8} aria-hidden="true" /> },
+    { label: "Rappels", to: "/Rappel", icon: <Bell size={17} strokeWidth={1.8} aria-hidden="true" /> },
   ];
 
   return (
-    <aside className="reading-plan-sidebar">
+    <header className="reading-plan-nav-band">
       <Link to="/" className="reading-plan-brand" aria-label="EGC — accueil">
-        <img src={egcLogo} alt="" />
-        <span>
-          <strong>EGC</strong>
-          <small>ESPACE BIBLE</small>
-        </span>
+        <span className="reading-plan-brand-mark">EGC</span>
+        <span className="reading-plan-brand-caption">ESPACE BIBLE</span>
       </Link>
-
-      <span className="reading-plan-nav-label">MENU PRINCIPAL</span>
-      <nav className="reading-plan-nav" aria-label="Navigation du plan de lecture">
-        {links.map(({ label, to, icon, active }) => (
-          <Link
-            key={to}
-            to={to}
-            className={`reading-plan-nav-link${active ? " is-active" : ""}`}
-            aria-current={active ? "page" : undefined}
-          >
-            {icon}
-            <span>{label}</span>
-          </Link>
-        ))}
+      <nav className="reading-plan-nav" aria-label="Navigation de l’espace Bible">
+        {links.map(({ label, to, icon }) => {
+          const active = pathname === to;
+          return (
+            <Link
+              key={to}
+              to={to}
+              className={`reading-plan-nav-link${active ? " is-active" : ""}`}
+              aria-current={active ? "page" : undefined}
+            >
+              {icon}
+              <span>{label}</span>
+            </Link>
+          );
+        })}
       </nav>
-
-      <div className="reading-plan-sidebar-footer">
-        <span className="reading-plan-sidebar-footer-icon">
-          <BookOpen size={17} aria-hidden="true" />
-        </span>
-        <span>
-          <strong>Un pas chaque jour</strong>
-          <small>Votre parcours biblique</small>
-        </span>
-      </div>
-    </aside>
+    </header>
   );
 }
 
@@ -785,7 +775,7 @@ function ReadingPlanDashboardAside({
             <h2 id="reading-plan-activity-title">Jour {jourActuel}</h2>
           </div>
           <span className="reading-plan-activity-count">
-            {Number(matinLu) + Number(soirLu)} / 2
+            {Number(matinLu) + Number(soirLu)}/2
           </span>
         </div>
 
@@ -874,6 +864,35 @@ function Plandelecture({ dark, native = false }) {
   const [loading, setLoading] =
     useState(true);
 
+  useEffect(() => {
+    if (native || loading || showPlanWelcome) return undefined;
+    const root = document.querySelector(".reading-plan-editorial");
+    if (!root) return undefined;
+    const targets = root.querySelectorAll(
+      ".reading-plan-progress-card, .reading-plan-day-card, .reading-plan-dashboard-aside > section, .reading-plan-actions",
+    );
+    if (
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      !("IntersectionObserver" in window)
+    ) {
+      targets.forEach((target) => target.setAttribute("data-plan-reveal", "visible"));
+      return undefined;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          entry.target.setAttribute("data-plan-reveal", "visible");
+          observer.unobserve(entry.target);
+        });
+      },
+      { threshold: 0.12 },
+    );
+    targets.forEach((target) => observer.observe(target));
+    return () => observer.disconnect();
+  }, [native, loading, showPlanWelcome]);
+
 useEffect(() => {
   function handlePopState() {
     setLectureOuverte(null);
@@ -915,15 +934,6 @@ useEffect(() => {
   // POURCENTAGE
   // ==========================================================
 
-  const pourcentage =
-    total > 0
-      ? Math.min(
-          100,
-          ((jourActuel - 1) /
-            total) *
-            100
-        ).toFixed(1)
-      : "0.0";
   const aCommenceLePlan =
     Number(jourActuel) > 1 || matinLu || soirLu;
   const nativePourcentage =
@@ -1655,7 +1665,7 @@ function ouvrirLecture(type) {
 
   return (
     <div
-      className={!native ? "reading-plan-dashboard" : undefined}
+      className={!native ? "reading-plan-dashboard reading-plan-editorial" : undefined}
       style={{
         minHeight: "100vh",
         padding: native ? "24px 16px 32px" : "40px 20px",
@@ -1670,9 +1680,27 @@ function ouvrirLecture(type) {
           : "all 0.3s ease",
       }}
     >
+      {!native && (
+          <section className="reading-plan-editorial-hero" aria-labelledby="reading-plan-title">
+            <img src={planWelcomePhoto} alt="" aria-hidden="true" />
+            <div className="reading-plan-editorial-hero-content">
+              <span className="reading-plan-editorial-eyebrow">
+                PARCOURS BIBLIQUE <span aria-hidden="true">·</span> EGC ESPACE BIBLE
+              </span>
+              <h1 id="reading-plan-title">Mon plan de lecture</h1>
+              <p>
+                Avancez chaque jour dans la Parole avec un passage le matin et un autre le soir.
+              </p>
+            </div>
+            <span className="reading-plan-editorial-hero-index" aria-hidden="true">EGC · 01</span>
+          </section>
+      )}
       {!native && <ReadingPlanSidebar />}
       <div
-          className={!native ? "reading-plan-dashboard-main" : undefined}
+          className={!native ? "reading-plan-content-grid" : undefined}
+      >
+      <div
+            className={!native ? "reading-plan-dashboard-main" : undefined}
         style={{
           maxWidth: native ? 720 : 700,
           margin: "0 auto",
@@ -1682,14 +1710,13 @@ function ouvrirLecture(type) {
             TITRE
         ================================================== */}
 
-        <div
-          className={!native ? "reading-plan-page-heading" : undefined}
+        {native && <div
+          className="reading-plan-page-heading"
           style={{
             textAlign: native ? "left" : "center",
             marginBottom: native ? 18 : 22,
           }}
         >
-          {!native && <span className="reading-plan-page-eyebrow">PARCOURS BIBLIQUE</span>}
           <h1
             style={{
               margin: 0,
@@ -1719,7 +1746,7 @@ function ouvrirLecture(type) {
               ? "« Ta parole est une lampe à mes pieds, et une lumière sur mon sentier. »"
               : "Avancez chaque jour dans la Parole avec un passage le matin et un autre le soir."}
           </p>
-        </div>
+        </div>}
 
         {native && (
           <section
@@ -1850,7 +1877,7 @@ function ouvrirLecture(type) {
           >
             <div
               style={{
-                width: `${pourcentage}%`,
+                width: `${nativePourcentage}%`,
                 height: "100%",
                 background: native ? "#4f78d1" : "#c9a84c",
                 borderRadius: native ? 999 : 20,
@@ -1869,7 +1896,7 @@ function ouvrirLecture(type) {
               fontSize: 13,
             }}
           >
-            {pourcentage}% du plan
+            {nativePourcentage}% du plan
             terminé
           </p>
         </div>}
@@ -1972,9 +1999,18 @@ function ouvrirLecture(type) {
           {jour.matin && (
             <div
               className={!native ? "reading-plan-reading-card" : undefined}
+              role={!native ? "button" : undefined}
+              tabIndex={!native ? 0 : undefined}
+              aria-label={!native ? `Ouvrir la lecture du matin : ${jour.matin}` : undefined}
               onClick={() =>
                 ouvrirLecture("matin")
               }
+              onKeyDown={!native ? (event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  ouvrirLecture("matin");
+                }
+              } : undefined}
               style={{
                 padding: native ? 16 : 17,
                 borderRadius: native ? 18 : 14,
@@ -2020,6 +2056,11 @@ function ouvrirLecture(type) {
                   >
                     {jour.matin}
                   </div>
+                  {!native && (
+                    <span className={`reading-plan-reading-status${matinLu ? " is-complete" : ""}`}>
+                      {matinLu ? "Terminé" : "À lire"}
+                    </span>
+                  )}
                 </div>
 
                 <input
@@ -2051,9 +2092,18 @@ function ouvrirLecture(type) {
           {jour.soir && (
             <div
               className={!native ? "reading-plan-reading-card" : undefined}
+              role={!native ? "button" : undefined}
+              tabIndex={!native ? 0 : undefined}
+              aria-label={!native ? `Ouvrir la lecture du soir : ${jour.soir}` : undefined}
               onClick={() =>
                 ouvrirLecture("soir")
               }
+              onKeyDown={!native ? (event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  ouvrirLecture("soir");
+                }
+              } : undefined}
               style={{
                 padding: native ? 16 : 17,
                 borderRadius: native ? 18 : 14,
@@ -2099,6 +2149,11 @@ function ouvrirLecture(type) {
                   >
                     {jour.soir}
                   </div>
+                  {!native && (
+                    <span className={`reading-plan-reading-status${soirLu ? " is-complete" : ""}`}>
+                      {soirLu ? "Terminé" : "À lire"}
+                    </span>
+                  )}
                 </div>
 
                 <input
@@ -2270,6 +2325,7 @@ function ouvrirLecture(type) {
           soirLu={soirLu}
         />
       )}
+      </div>
     </div>
   );
 }

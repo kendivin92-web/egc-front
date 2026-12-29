@@ -1,0 +1,133 @@
+.app-web.app-secondary-editorial:has(.historique-page) .web-content-back-wrap {
+  display: none !important;
+}
+
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .historique-page {
+  background: #0d0d0d !important;
+  color: #ffffff !important;
+}
+
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .historique-header,
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .historique-empty {
+  border-color: rgb(255 255 255 / 15%) !important;
+  border-radius: 2px !important;
+  background: #141414 !important;
+  box-shadow: none !important;
+}
+
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .site-page-frame .historique-page .historique-title,
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .site-page-frame .historique-page .historique-empty-title {
+  color: #ffffff !important;
+  font-family: "Plus Jakarta Sans", Inter, Arial, sans-serif !important;
+}
+
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .historique-eyebrow,
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .historique-day-label,
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .historique-day-number,
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .historique-day-preview strong {
+  color: #c9a24d !important;
+  font-family: Inter, Arial, sans-serif !important;
+}
+
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .site-page-frame .historique-page .historique-empty-description,
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .site-page-frame .historique-page .historique-day-date,
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .site-page-frame .historique-page .historique-day-preview {
+  color: #d4d4d4 !important;
+  font-family: Inter, Arial, sans-serif !important;
+}
+
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .historique-back {
+  border-color: rgb(255 255 255 / 15%) !important;
+  background: transparent !important;
+  color: #ffffff !important;
+  font-family: Inter, Arial, sans-serif !important;
+}
+
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .historique-back:hover,
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .historique-back:focus-visible {
+  border-color: #c9a24d !important;
+  background: #c9a24d !important;
+  color: #0d0d0d !important;
+}
+
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .historique-action {
+  border-color: #c9a24d !important;
+  border-radius: 2px !important;
+  background: #c9a24d !important;
+  color: #0d0d0d !important;
+  font-family: Inter, Arial, sans-serif !important;
+}
+
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .historique-action:hover,
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .historique-action:focus-visible {
+  background: transparent !important;
+  color: #ffffff !important;
+}
+
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .historique-day-button {
+  padding: 20px !important;
+  border: 1px solid #404040 !important;
+  border-radius: 2px !important;
+  background: #141414 !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+  transition:
+    transform 300ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 300ms ease,
+    background-color 300ms ease;
+}
+
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .historique-day-button:hover,
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .historique-day-button:focus-visible {
+  transform: translateY(-2px);
+  border-color: #c9a24d !important;
+  background: #0d0d0d !important;
+}
+
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .historique-day-number {
+  border-radius: 2px !important;
+  background: #0d0d0d !important;
+}
+
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .historique-day-title {
+  color: #ffffff !important;
+  font-family: "Plus Jakarta Sans", Inter, Arial, sans-serif !important;
+}
+
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .historique-day-preview {
+  border-color: rgb(255 255 255 / 15%) !important;
+}
+
+.app-web.app-secondary-editorial .historique-header,
+.app-web.app-secondary-editorial .historique-empty,
+.app-web.app-secondary-editorial .historique-day-button {
+  animation: historique-reveal 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes historique-reveal {
+  from {
+    opacity: 0;
+    translate: 0 24px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-web.app-secondary-editorial .historique-header,
+  .app-web.app-secondary-editorial .historique-empty,
+  .app-web.app-secondary-editorial .historique-day-button,
+  .app-web.app-secondary-editorial .historique-back,
+  .app-web.app-secondary-editorial .historique-action {
+    animation: none;
+    transition-duration: 0.01ms !important;
+  }
+
+  .app-web.app-secondary-editorial .historique-day-button:hover,
+  .app-web.app-secondary-editorial .historique-action:hover,
+  .app-web.app-secondary-editorial .historique-back:hover {
+    transform: none;
+  }
+}

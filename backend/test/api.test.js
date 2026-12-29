@@ -962,6 +962,7 @@ test("registrations are idempotent, validated duplicates are blocked, and donati
     directTime: "09:30",
     contenu: "Bienvenue à tous.",
     image: "",
+    expiresAt: "2099-12-31T23:59:59.000Z",
     showInCarousel: false,
     published: true,
   };
@@ -987,6 +988,21 @@ test("registrations are idempotent, validated duplicates are blocked, and donati
   assert.equal(publishedAnnouncements[0].countdownEnabled, true);
   assert.equal(publishedAnnouncements[0].directDay, "7");
   assert.equal(publishedAnnouncements[0].directTime, "09:30");
+  assert.equal(publishedAnnouncements[0].expiresAt, announcement.expiresAt);
+  const invalidAnnouncementExpiry = await jsonRequest(
+    "/api/admin/annonces",
+    "POST",
+    { ...announcement, expiresAt: "not-a-date" },
+    adminHeaders,
+  );
+  assert.equal(invalidAnnouncementExpiry.status, 400);
+  const pastAnnouncementExpiry = await jsonRequest(
+    "/api/admin/annonces",
+    "POST",
+    { ...announcement, expiresAt: "2000-01-01T00:00:00.000Z" },
+    adminHeaders,
+  );
+  assert.equal(pastAnnouncementExpiry.status, 400);
   const missingCountdownTime = await jsonRequest(
     "/api/admin/annonces",
     "POST",
@@ -1102,6 +1118,28 @@ test("registrations are idempotent, validated duplicates are blocked, and donati
     { method: "DELETE", headers: adminHeaders },
   );
   assert.equal(deleteAnnouncement.status, 204);
+  const expiringAnnouncementResponse = await jsonRequest(
+    "/api/admin/annonces",
+    "POST",
+    { ...announcement, title: "Annonce à expiration" },
+    adminHeaders,
+  );
+  assert.equal(expiringAnnouncementResponse.status, 201);
+  const expiringAnnouncement = await expiringAnnouncementResponse.json();
+  db.prepare("UPDATE announcements SET expires_at = ? WHERE id = ?")
+    .run("2000-01-01T00:00:00.000Z", expiringAnnouncement.id);
+  const announcementsAfterExpiry = await request("/api/annonces");
+  assert.equal(
+    (await announcementsAfterExpiry.json()).some(
+      ({ id }) => id === expiringAnnouncement.id,
+    ),
+    false,
+  );
+  assert.equal(
+    db.prepare("SELECT id FROM announcements WHERE id = ?")
+      .get(expiringAnnouncement.id),
+    undefined,
+  );
 
   const assignTrainingAccess = await jsonRequest(
     `/api/admin/administrators/${helperId}/permissions`,
@@ -1777,6 +1815,93 @@ test("pending members can log in and receive access after admin approval", async
   assert.equal(pendingRoleSession.status, 200);
   assert.equal(pendingRoleSessionData.member.churchRole, "Communication");
   assert.equal(pendingRoleSessionData.member.churchRoleStatus, "pending");
+  assert.equal(pendingRoleSessionData.member.address, "Rue de la paix");
+  assert.equal(pendingRoleSessionData.member.city, "Brazzaville");
+  assert.equal(pendingRoleSessionData.member.district, "Poto-Poto");
+
+  const unauthenticatedAppData = await jsonRequest(
+    "/api/members/app-data",
+    "GET",
+  );
+  assert.equal(unauthenticatedAppData.status, 401);
+  const syncedAt = Date.now();
+  const savedAppData = await jsonRequest(
+    "/api/members/app-data",
+    "PUT",
+    {
+      entries: [{
+        key: "egc_bible_completed_chapters",
+        value: ["Genèse::1", "Genèse::2"],
+        updatedAt: syncedAt,
+      }],
+    },
+    memberPhotoHeaders,
+  );
+  assert.equal(savedAppData.status, 200);
+  const staleAppData = await jsonRequest(
+    "/api/members/app-data",
+    "PUT",
+    {
+      entries: [{
+        key: "egc_bible_completed_chapters",
+        value: [],
+        updatedAt: syncedAt - 1,
+      }],
+    },
+    memberPhotoHeaders,
+  );
+  assert.deepEqual((await staleAppData.json()).entries[0].value, [
+    "Genèse::1",
+    "Genèse::2",
+  ]);
+  const invalidAppData = await jsonRequest(
+    "/api/members/app-data",
+    "PUT",
+    { entries: [{ key: "egc_member_session", value: "private", updatedAt: Date.now() }] },
+    memberPhotoHeaders,
+  );
+  assert.equal(invalidAppData.status, 400);
+  const otherMemberAppData = await jsonRequest(
+    "/api/members/app-data",
+    "GET",
+    undefined,
+    { Authorization: `Bearer ${pendingSession.token}` },
+  );
+  assert.deepEqual((await otherMemberAppData.json()).entries, []);
+
+  const linkedPrayer = await jsonRequest(
+    "/api/prayers",
+    "POST",
+    {
+      name: "Paul Moké",
+      phone: "069876543",
+      request: "Merci de prier pour ma famille.",
+      anonymous: false,
+    },
+    memberPhotoHeaders,
+  );
+  assert.equal(linkedPrayer.status, 201);
+  const linkedPrayerId = (await linkedPrayer.json()).id;
+  const memberActivities = await jsonRequest(
+    "/api/members/activities",
+    "GET",
+    undefined,
+    memberPhotoHeaders,
+  );
+  assert.equal(memberActivities.status, 200);
+  assert.ok(
+    (await memberActivities.json()).prayers.some(
+      (prayer) => prayer.id === linkedPrayerId,
+    ),
+  );
+  const otherMemberActivities = await jsonRequest(
+    "/api/members/activities",
+    "GET",
+    undefined,
+    { Authorization: `Bearer ${pendingSession.token}` },
+  );
+  assert.deepEqual((await otherMemberActivities.json()).prayers, []);
+
   assert.deepEqual(
     { ...db.prepare(`
       SELECT church_status, church_role, church_role_status
@@ -1851,6 +1976,40 @@ test("pending members can log in and receive access after admin approval", async
   assert.equal(updatedMemberSession.status, 200);
   assert.equal(updatedMemberSessionData.member.churchRole, "Communication");
   assert.equal(updatedMemberSessionData.member.churchRoleStatus, "approved");
+
+  const updatedProfile = await jsonRequest(
+    "/api/members/profile",
+    "PATCH",
+    {
+      firstName: "Paul",
+      lastName: "Mavoungou",
+      phone: "+242069876543",
+      email: "paul.updated@example.org",
+      address: "Rue des Lilas",
+      city: "Brazzaville",
+      district: "Poto-Poto",
+    },
+    memberPhotoHeaders,
+  );
+  assert.equal(updatedProfile.status, 200);
+  const updatedProfileData = await updatedProfile.json();
+  assert.equal(updatedProfileData.member.firstName, "Paul");
+  assert.equal(updatedProfileData.member.address, "Rue des Lilas");
+  assert.deepEqual(
+    { ...db.prepare(`
+      SELECT first_name, last_name, phone, email, address, city, district
+      FROM registrations WHERE id = ?
+    `).get(createdMember.registration.id) },
+    {
+      first_name: "Paul",
+      last_name: "Mavoungou",
+      phone: "+242069876543",
+      email: "paul.updated@example.org",
+      address: "Rue des Lilas",
+      city: "Brazzaville",
+      district: "Poto-Poto",
+    },
+  );
 
   const changeApprovedChurchRole = await jsonRequest(
     "/api/members/profile/church-role",
@@ -2008,6 +2167,200 @@ test("pending members can log in and receive access after admin approval", async
   assert.equal(session.status, "confirmed");
   assert.equal(session.member.firstName, "Aline");
   assert.ok(session.token);
+
+  const memberFormation = await jsonRequest(
+    "/api/formations",
+    "POST",
+    {
+      formation: "Parcours biblique",
+      nom: "Moké",
+      prenom: "Paul",
+      telephone: "+242069876543",
+      adresse: "Rue de la paix",
+      ville: "Brazzaville",
+      arrondissement: "Poto-Poto",
+    },
+    memberPhotoHeaders,
+  );
+  assert.ok([200, 201].includes(memberFormation.status));
+  const memberTestimony = await jsonRequest(
+    "/api/testimonies",
+    "POST",
+    {
+      title: "Un témoignage de reconnaissance",
+      name: "Paul Moké",
+      message: "Je remercie Dieu pour ma famille.",
+      consent: true,
+      anonymous: false,
+    },
+    memberPhotoHeaders,
+  );
+  assert.equal(memberTestimony.status, 201);
+  const memberDonation = await jsonRequest(
+    "/api/pay",
+    "POST",
+    {
+      noms_prenoms: "Paul Moké",
+      phone: "069876543",
+      amount: 5000,
+      operator: "MTN Mobile Money",
+    },
+    {
+      ...memberPhotoHeaders,
+      "Idempotency-Key": randomUUID(),
+    },
+  );
+  assert.equal(memberDonation.status, 202);
+  const linkedActivities = await jsonRequest(
+    "/api/members/activities",
+    "GET",
+    undefined,
+    memberPhotoHeaders,
+  );
+  const linkedActivityData = await linkedActivities.json();
+  assert.equal(linkedActivities.status, 200);
+  assert.ok(linkedActivityData.formations.some(
+    (formation) => formation.activityName === "Parcours biblique",
+  ));
+  assert.ok(linkedActivityData.testimonies.some(
+    (testimony) => testimony.title === "Un témoignage de reconnaissance",
+  ));
+  assert.equal(linkedActivityData.donations.length, 1);
+
+  const presence = await jsonRequest(
+    "/api/members/presence",
+    "POST",
+    {},
+    memberPhotoHeaders,
+  );
+  assert.equal(presence.status, 204);
+  const refreshedMemberDirectory = await fetch(
+    `${baseUrl}/api/admin/registrations?registrationKind=membership&status=confirmed`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  const refreshedMemberDirectoryData = await refreshedMemberDirectory.json();
+  const paulInDirectory = refreshedMemberDirectoryData.registrations.find(
+    (registration) => registration.id === createdMember.registration.id,
+  );
+  assert.equal(paulInDirectory.is_online, 1);
+  assert.ok(paulInDirectory.last_seen_at);
+
+  const broadcast = await jsonRequest(
+    "/api/admin/messages",
+    "POST",
+    {
+      title: "Information pour les membres",
+      body: "La réunion aura lieu samedi.",
+      filter: { type: "all" },
+    },
+    { Authorization: `Bearer ${token}` },
+  );
+  assert.equal(broadcast.status, 201);
+  assert.ok((await broadcast.json()).recipientCount >= 2);
+  const functionBroadcast = await jsonRequest(
+    "/api/admin/messages",
+    "POST",
+    {
+      title: "Réunion des communicateurs",
+      body: "La réunion commence à 15 h.",
+      filter: { type: "function", value: "Communication" },
+    },
+    { Authorization: `Bearer ${token}` },
+  );
+  assert.equal(functionBroadcast.status, 201);
+  assert.equal((await functionBroadcast.json()).recipientCount, 1);
+  const statusBroadcast = await jsonRequest(
+    "/api/admin/messages",
+    "POST",
+    {
+      title: "Rappel pour les membres en attente",
+      body: "Votre dossier est en cours de validation.",
+      filter: { type: "status", value: "pending" },
+    },
+    { Authorization: `Bearer ${token}` },
+  );
+  assert.equal(statusBroadcast.status, 201);
+  assert.equal((await statusBroadcast.json()).recipientCount, 1);
+  const noRecipientBroadcast = await jsonRequest(
+    "/api/admin/messages",
+    "POST",
+    {
+      title: "Message sans destinataire",
+      body: "Aucun compte ne doit recevoir ceci.",
+      filter: { type: "status", value: "rejected" },
+    },
+    { Authorization: `Bearer ${token}` },
+  );
+  assert.equal(noRecipientBroadcast.status, 409);
+  const memberMessages = await jsonRequest(
+    "/api/members/messages",
+    "GET",
+    undefined,
+    memberPhotoHeaders,
+  );
+  assert.equal(memberMessages.status, 200);
+  assert.equal((await memberMessages.json()).messages[0].isUnread, true);
+  const markMessagesRead = await jsonRequest(
+    "/api/members/messages/read",
+    "PATCH",
+    {},
+    memberPhotoHeaders,
+  );
+  assert.equal(markMessagesRead.status, 200);
+  const readMessages = await jsonRequest(
+    "/api/members/messages",
+    "GET",
+    undefined,
+    memberPhotoHeaders,
+  );
+  assert.equal((await readMessages.json()).messages[0].isUnread, false);
+
+  const deleteMember = await jsonRequest(
+    `/api/admin/members/${createdMember.registration.id}`,
+    "DELETE",
+    undefined,
+    { Authorization: `Bearer ${token}` },
+  );
+  assert.equal(deleteMember.status, 200);
+  assert.equal((await deleteMember.json()).success, true);
+  assert.equal(
+    db.prepare("SELECT COUNT(*) AS count FROM prayer_requests WHERE member_id = ?")
+      .get(createdMember.registration.id).count,
+    0,
+  );
+  assert.equal(
+    db.prepare("SELECT COUNT(*) AS count FROM testimonies WHERE member_id = ?")
+      .get(createdMember.registration.id).count,
+    0,
+  );
+  assert.equal(
+    db.prepare("SELECT COUNT(*) AS count FROM donation_intents WHERE member_id = ?")
+      .get(createdMember.registration.id).count,
+    0,
+  );
+  assert.equal(
+    db.prepare("SELECT COUNT(*) AS count FROM member_app_data WHERE member_id = ?")
+      .get(createdMember.registration.id).count,
+    0,
+  );
+  assert.equal(
+    db.prepare("SELECT COUNT(*) AS count FROM member_message_recipients WHERE member_id = ?")
+      .get(createdMember.registration.id).count,
+    0,
+  );
+  assert.equal(
+    (await fetch(`${baseUrl}/api/members/session`, {
+      headers: memberPhotoHeaders,
+    })).status,
+    404,
+  );
+  const otherMemberMessages = await jsonRequest(
+    "/api/members/messages",
+    "GET",
+    undefined,
+    { Authorization: `Bearer ${pendingSession.token}` },
+  );
+  assert.ok((await otherMemberMessages.json()).messages.length > 0);
 });
 
 test("server refuses weak secrets and bootstrap passwords", () => {
@@ -2192,6 +2545,10 @@ test("existing registration, announcement, and testimony fields are migrated", a
     assert.equal(announcement.orateur, "");
     assert.equal(announcement.orateur_image, "");
     assert.equal(announcement.show_in_carousel, 1);
+    assert.equal(
+      db.prepare("SELECT expires_at FROM announcements WHERE id = 1").get().expires_at,
+      "",
+    );
     const testimony = db.prepare(
       `SELECT name, title, anonymous, audio_filename, mailbox_token_hash,
               admin_reply, admin_reply_at

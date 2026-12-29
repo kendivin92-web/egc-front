@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rapport de recette — APK Flutter EGC 1.3.25</title>
+  <style>
+    :root {
+      --navy: #102b4c;
+      --blue: #1d5d9f;
+      --gold: #b28b42;
+      --ink: #202b3a;
+      --muted: #647184;
+      --line: #cbd4df;
+      --pale: #f3f6fa;
+      --green: #187447;
+      --red: #a63d37;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: #e8edf3;
+      font: 10pt/1.48 Arial, Helvetica, sans-serif;
+    }
+
+    main { max-width: 210mm; margin: 0 auto; background: #fff; }
+    .page { padding: 17mm 16mm 18mm; background: #fff; }
+    .page-break { break-before: page; page-break-before: always; }
+    .eyebrow {
+      color: var(--gold);
+      font-size: 9pt;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+    }
+    h1 { margin: 6mm 0 3mm; color: var(--navy); font-size: 27pt; line-height: 1.12; }
+    h2 { margin: 0 0 4mm; color: var(--navy); font-size: 18pt; line-height: 1.2; }
+    h3 { margin: 0 0 2mm; color: var(--navy); font-size: 12pt; }
+    p { margin: 2mm 0; }
+    .subtitle { color: #536274; font-size: 13pt; }
+    .rule { height: 2px; margin: 5mm 0; background: var(--gold); }
+    .navy-rule { height: 3px; margin: 3mm 0 5mm; background: var(--navy); }
+    .cover { min-height: 259mm; display: flex; flex-direction: column; }
+    .cover-spacer { flex: 1; }
+    .cover-mark {
+      width: 23mm; height: 23mm; display: grid; place-items: center;
+      border: 2px solid var(--gold); border-radius: 50%;
+      color: var(--navy); font-size: 16pt; font-weight: 800;
+    }
+    .cover-meta, table {
+      width: 100%; border-collapse: collapse;
+    }
+    .cover-meta th, .cover-meta td, th, td {
+      padding: 2.4mm 2.6mm; border: 1px solid var(--line); text-align: left;
+      vertical-align: top;
+    }
+    .cover-meta th { width: 24%; background: var(--pale); color: var(--navy); }
+    thead th { background: var(--navy); color: #fff; font-weight: 700; }
+    tbody tr:nth-child(even) { background: #f7f9fb; }
+    .pill {
+      display: inline-block; padding: 1mm 2.4mm; border-radius: 10px;
+      color: #fff; background: var(--green); font-size: 8pt; font-weight: 700;
+      white-space: nowrap;
+    }
+    .pill.warn { background: #a56a16; }
+    .pill.fail { background: var(--red); }
+    .callout {
+      margin: 4mm 0; padding: 4mm 5mm; border-left: 4px solid var(--blue);
+      background: var(--pale);
+    }
+    .callout.warn { border-color: var(--gold); }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+    .stat {
+      padding: 4mm; border: 1px solid var(--line); border-radius: 3mm;
+      background: #fff;
+    }
+    .stat strong { display: block; color: var(--navy); font-size: 20pt; }
+    .small, .muted { color: var(--muted); font-size: 8.5pt; }
+    .mono { font-family: Consolas, "Courier New", monospace; overflow-wrap: anywhere; }
+    .toc-table td:first-child { width: 16%; font-weight: 700; }
+    .status-line {
+      margin: 3mm 0; padding: 2.5mm 3mm; border: 1px solid #b7d8c6;
+      background: #f0f8f3; color: #155e39; font-weight: 700;
+    }
+    .case-page { min-height: 259mm; padding-top: 15mm; }
+    .case-kicker { color: var(--gold); font-size: 9pt; font-weight: 700; letter-spacing: 1px; }
+    .case-title { margin: 1mm 0 3mm; font-size: 17pt; }
+    .case-meta { display: flex; justify-content: space-between; gap: 4mm; margin-bottom: 3mm; }
+    .case-table th { width: 22%; }
+    .proof-title { margin: 4mm 0 2mm; color: var(--navy); font-size: 10pt; font-weight: 700; }
+    .proof-grid { display: grid; grid-template-columns: 1fr; gap: 2.5mm; }
+    .proof-slot {
+      height: 46mm; padding: 3mm; border: 1.5px dashed #8090a4;
+      display: flex; flex-direction: column; justify-content: space-between;
+      color: #68778a; background:
+        linear-gradient(135deg, transparent 49.8%, #e2e8ef 50%, transparent 50.2%),
+        linear-gradient(45deg, transparent 49.8%, #e2e8ef 50%, transparent 50.2%);
+    }
+    .proof-slot b { color: var(--navy); background: rgba(255,255,255,.9); width: fit-content; padding: 1mm 2mm; }
+    .proof-slot span { align-self: flex-end; background: rgba(255,255,255,.9); padding: 1mm 2mm; }
+    .footer-note { margin-top: 5mm; padding-top: 2mm; border-top: 1px solid var(--line); color: var(--muted); font-size: 8pt; }
+    .signature-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; margin-top: 12mm; }
+    .signature { min-height: 28mm; padding: 3mm; border: 1px solid var(--line); }
+    .signature-line { margin-top: 10mm; border-bottom: 1px solid #536274; }
+    ul { margin: 2mm 0 3mm; padding-left: 6mm; }
+    li { margin: 1mm 0; }
+
+    @media screen {
+      main { box-shadow: 0 2mm 8mm #24364b26; }
+      .page { margin: 8mm 0; }
+    }
+
+    @page {
+      size: A4;
+      margin: 13mm 14mm 17mm;
+      @bottom-left {
+        content: "EGC — Rapport de recette APK Flutter · 1.3.25";
+        color: #647184;
+        font: 8pt Arial, sans-serif;
+      }
+      @bottom-right {
+        content: "Page " counter(page) " / " counter(pages);
+        color: #647184;
+        font: 8pt Arial, sans-serif;
+      }
+    }
+
+    @media print {
+      body { background: #fff; font-size: 9.5pt; }
+      main { max-width: none; box-shadow: none; }
+      .page { padding: 0; margin: 0; }
+      .cover { min-height: 260mm; }
+      .case-page { min-height: 260mm; break-after: page; page-break-after: always; }
+      .proof-slot { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      table, .stat, .callout, .signature { break-inside: avoid; }
+      thead { display: table-header-group; }
+      tr { break-inside: avoid; }
+      .pill, thead th { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+<main id="report"></main>
+<script>
+const cases = [
+  ["M1 — Démarrage et navigation", "Installation et identification du lot", "APK 1.3.25+2038 disponible sur le téléphone.", "Installer ou mettre à jour l’APK sans désinstaller l’application, puis consulter ses informations Android.", "Installation terminée; paquet com.egc.eglise et version 1.3.25 visibles; les données préexistantes restent accessibles."],
+  ["M1 — Démarrage et navigation", "Premier lancement de l’application", "APK installé; réseau disponible pour les contenus distants.", "Ouvrir EGC depuis l’icône du téléphone et attendre l’affichage de l’accueil.", "L’application s’ouvre sans écran d’erreur ni fermeture inattendue; les principaux éléments de l’accueil sont visibles."],
+  ["M1 — Démarrage et navigation", "Navigation principale", "Application ouverte.", "Parcourir les onglets Accueil, Bible, Dons et Mon profil, puis revenir à l’accueil.", "Chaque onglet ouvre son écran correspondant et le retour à l’accueil reste possible."],
+  ["M1 — Démarrage et navigation", "Accès visiteur et rubriques protégées", "Session membre absente.", "Ouvrir les rubriques disponibles comme visiteur, puis tenter une rubrique réservée aux membres.", "La Bible et les écrans visiteurs sont accessibles; les sections réservées demandent une adhésion ou une connexion."],
+  ["M1 — Démarrage et navigation", "Écran de connexion compact", "Téléphone configuré avec une hauteur d’écran compacte.", "Ouvrir la connexion membre sur un écran de 393 × 700 px environ, avec les barres système visibles.", "Le titre, le logo et les actions restent visibles sans débordement jaune/noir ni élément coupé."],
+  ["M2 — Accueil, événements et annonces", "Carrousel de l’accueil", "Application sur l’accueil; contenu disponible ou déjà en cache.", "Faire défiler les cartes du carrousel et ouvrir une carte pertinente.", "Les cartes s’affichent, les visuels restent proportionnés et la navigation associée fonctionne."],
+  ["M2 — Accueil, événements et annonces", "Parole du jour et statistiques Bible", "Une progression Bible existe ou l’état initial est vierge.", "Consulter la parole du jour et les statistiques présentées sur l’accueil.", "Le verset et les compteurs correspondent aux données enregistrées; aucun doublon de chapitre n’est compté."],
+  ["M2 — Accueil, événements et annonces", "Compte à rebours du prochain direct", "Aucun direct en cours; horaire hebdomadaire configuré.", "Observer le compte à rebours sur l’accueil et attendre une rotation de carte.", "Le prochain rendez-vous est annoncé selon l’horaire de Brazzaville et le compte à rebours évolue."],
+  ["M2 — Accueil, événements et annonces", "Masquage du compte à rebours pendant un direct", "État du direct défini comme actif.", "Ouvrir l’accueil lorsque le direct est signalé en cours.", "Le compte à rebours n’est plus présenté comme prochain événement lorsque le direct a commencé."],
+  ["M2 — Accueil, événements et annonces", "Expiration d’une annonce, y compris depuis le cache", "Annonce avec échéance passée présente dans le cache ou reçue de l’API.", "Ouvrir ou actualiser la liste après l’échéance; répéter hors connexion si l’annonce est en cache.", "L’annonce expirée n’est plus affichée; les annonces futures ou sans échéance restent disponibles."],
+  ["M3 — Bible et lecture", "Hub Bible", "Application ouverte.", "Ouvrir l’onglet Bible et parcourir les ressources proposées.", "Les entrées de lecture et les ressources bibliques sont visibles et ouvrables."],
+  ["M3 — Bible et lecture", "Sélection des traductions bibliques", "Lecteur Bible ouvert.", "Vérifier puis sélectionner les versions disponibles : LSG1910, Segond 21, Français courant et Semeur.", "La version choisie est identifiée et le texte du passage s’affiche sans erreur."],
+  ["M3 — Bible et lecture", "Navigation livre et chapitre", "Lecteur Bible ouvert.", "Sélectionner un testament, un livre et plusieurs chapitres, puis revenir au chapitre précédent.", "Le livre et le chapitre affichés correspondent à la sélection; les transitions restent cohérentes."],
+  ["M3 — Bible et lecture", "Recherche biblique par mot-clé", "Base biblique embarquée disponible.", "Rechercher un mot courant, ouvrir un résultat et consulter sa référence.", "Les résultats indiquent le texte et la référence biblique correspondants."],
+  ["M3 — Bible et lecture", "Copie et partage d’un verset", "Un verset est affiché.", "Ouvrir les actions du verset, copier son texte/référence et lancer le partage.", "Le presse-papiers contient le passage et l’action de partage propose le contenu attendu."],
+  ["M3 — Bible et lecture", "Ajout et consultation des favoris", "Un chapitre est affiché.", "Ajouter un verset aux favoris, ouvrir Mes favoris, puis vérifier le compteur.", "Le favori est présent et le compteur évolue une seule fois pour le verset choisi."],
+  ["M3 — Bible et lecture", "Lecture Bible hors connexion", "Données bibliques intégrées au paquet; mode avion activé.", "Activer le mode avion, ouvrir la Bible et parcourir un chapitre embarqué.", "Le chapitre et ses versets restent consultables sans connexion réseau."],
+  ["M3 — Bible et lecture", "Plan général — affichage du jour", "État de progression vierge ou connu.", "Ouvrir le plan général et relever le jour, les lectures du matin et du soir.", "Le jour courant et les références bibliques correspondent au plan affiché."],
+  ["M3 — Bible et lecture", "Validation matin et soir", "Jour avec deux créneaux de lecture.", "Cocher un seul créneau puis les deux; valider la journée.", "La validation est bloquée avec un seul créneau; les deux créneaux validés font avancer au jour suivant."],
+  ["M3 — Bible et lecture", "Historique et passages terminés", "Au moins une journée a été validée.", "Ouvrir l’historique puis sélectionner une journée terminée.", "L’historique indique les références lues et une journée terminée ne peut pas être modifiée rétroactivement."],
+  ["M3 — Bible et lecture", "Plan sans lecture du matin", "Jour de plan ne comportant qu’un passage du soir.", "Valider le créneau du soir et terminer le jour.", "Le jour reste validable même si aucun passage du matin n’est prévu."],
+  ["M3 — Bible et lecture", "Ouverture d’un passage depuis le plan", "Jour de lecture affiché.", "Toucher une référence biblique du plan puis revenir au plan.", "Le lecteur ouvre le passage ciblé et la progression du plan est conservée au retour."],
+  ["M3 — Bible et lecture", "Passage couvrant plusieurs livres", "Plan contenant une référence avec transition entre livres.", "Ouvrir la lecture et parcourir la référence d’un livre au suivant.", "Les deux livres et la transition sont affichés correctement."],
+  ["M3 — Bible et lecture", "Plan personnalisé — choix du thème", "Écran du plan personnalisé ouvert.", "Sélectionner un thème, puis basculer vers un autre thème.", "Les passages proposés correspondent au thème choisi et la liste se met à jour."],
+  ["M3 — Bible et lecture", "Plan personnalisé — progression persistante", "Thème choisi; stockage local disponible.", "Valider une étape du plan, fermer l’écran, le rouvrir puis vérifier l’avancement.", "La progression est conservée localement et le plan général reste indépendant."],
+  ["M4 — Profil et membres", "Demande d’adhésion", "Visiteur sans session membre.", "Ouvrir le parcours d’adhésion et compléter les champs obligatoires avec des données de test autorisées.", "Le formulaire signale les erreurs de saisie et confirme l’envoi lorsque les champs sont valides."],
+  ["M4 — Profil et membres", "Affichage du mot de passe pendant l’inscription", "Formulaire d’inscription ouvert.", "Saisir le mot de passe et utiliser les commandes d’affichage/masquage.", "Le mot de passe est masqué par défaut et la commande permet de le révéler puis de le masquer."],
+  ["M4 — Profil et membres", "Accès après approbation", "Compte de test approuvé et session valide.", "Se connecter avec le compte de test et parcourir les rubriques membre.", "L’accueil de bienvenue apparaît et les rubriques autorisées deviennent accessibles."],
+  ["M4 — Profil et membres", "Restrictions d’un compte rejeté", "Compte de test avec statut rejeté.", "Ouvrir l’application avec la session de ce compte et consulter les onglets.", "Les rubriques protégées restent verrouillées; Bible, visiteurs et profil restent accessibles."],
+  ["M4 — Profil et membres", "Restauration d’une session membre", "Session approuvée sauvegardée et non expirée.", "Fermer puis rouvrir l’application et consulter le parcours membre.", "La session valide est restaurée et les ressources membre restent disponibles."],
+  ["M4 — Profil et membres", "Déconnexion et retour au mode visiteur", "Membre connecté.", "Se déconnecter depuis le profil et revenir à la navigation principale.", "La session est supprimée et l’accès revient aux rubriques visiteur."],
+  ["M4 — Profil et membres", "Photo de profil et fonction hors connexion", "Profil déjà chargé et enregistré; réseau désactivé.", "Activer le mode avion, ouvrir Mon profil et consulter la photo et la fonction d’église.", "La photo précédemment mise en cache et la fonction enregistrée restent visibles hors connexion."],
+  ["M4 — Profil et membres", "Mon courrier", "Session membre, avec ou sans courrier selon le compte de test.", "Ouvrir la rubrique Mon courrier et consulter l’état de la liste.", "Les messages disponibles sont présentés; en l’absence de message, un état vide clair apparaît."],
+  ["M4 — Profil et membres", "Demande de fonction ou département", "Session membre connectée.", "Soumettre une demande de rattachement au département Communication.", "La demande est enregistrée ou un retour explicite signale son état."],
+  ["M5 — Services de l’église", "Accès à une formation", "Application ouverte; carte de formation disponible.", "Ouvrir une formation depuis le carrousel puis afficher son formulaire d’inscription.", "La bonne formation et le formulaire associé sont présentés."],
+  ["M5 — Services de l’église", "Prière et prière de salut", "Rubrique Prière accessible.", "Ouvrir la rubrique et demander l’affichage de la prière de salut.", "La prière attendue est présentée sans erreur de navigation."],
+  ["M5 — Services de l’église", "Parcours visiteurs et conditions d’utilisation", "Session visiteur.", "Ouvrir le parcours visiteurs puis les conditions d’utilisation facultatives.", "Les contenus sont accessibles et aucune acceptation non requise n’est imposée."],
+  ["M5 — Services de l’église", "Prévoir une visite", "Formulaire de visite disponible; réseau pour l’envoi.", "Compléter les champs du formulaire avec des données de test et envoyer la demande.", "Les champs obligatoires sont contrôlés et l’envoi aboutit avec une confirmation explicite."],
+  ["M5 — Services de l’église", "Localisation et partage des églises", "Rubrique de localisation accessible.", "Consulter les implantations, puis partager une adresse par SMS ou application de messagerie.", "Les emplacements sont présentés et l’action de partage propose l’adresse sélectionnée."],
+  ["M5 — Services de l’église", "Itinéraire et repli hors connexion", "Application de cartes disponible; tester aussi en mode avion.", "Ouvrir un itinéraire pour un site, puis recommencer hors connexion.", "Le lien d’itinéraire s’ouvre si possible; en l’absence de réseau, l’application reste stable."],
+  ["M5 — Services de l’église", "Options de don", "Rubrique Dons ouverte.", "Consulter les moyens de don affichés et ouvrir les détails associés.", "Les cartes de paiement correspondent aux moyens disponibles; aucun paiement réel n’est déclaré par ce test."],
+  ["M6 — Direct et médias", "Écran Direct sans flux actif", "Aucun direct actif.", "Ouvrir la rubrique Direct.", "Un état compréhensible indique qu’aucun direct n’est en cours et les contenus disponibles restent accessibles."],
+  ["M6 — Direct et médias", "Lecteur quand un direct est actif", "Flux de test actif et accessible.", "Ouvrir le lecteur et lancer la lecture du flux.", "Le lecteur charge le flux disponible sans erreur bloquante."],
+  ["M6 — Direct et médias", "Qualité et affichage paysage", "Lecteur vidéo ouvert.", "Choisir une qualité, ouvrir les options en plein écran et orienter le téléphone en paysage.", "La qualité sélectionnée est indiquée et les options restent lisibles en orientation paysage."],
+  ["M6 — Direct et médias", "Commentaires d’un direct privé", "Direct privé de test avec commentaires disponibles.", "Ouvrir le lecteur intégré et consulter le fil de commentaires récent.", "Les commentaires récents s’affichent dans l’écran du direct privé."],
+  ["M6 — Direct et médias", "À l’écoute de la Parole — catalogue", "Rubrique disponible.", "Ouvrir la liste des épisodes et parcourir le catalogue.", "La liste est plafonnée aux dix épisodes les plus récents et classée du plus récent au plus ancien."],
+  ["M6 — Direct et médias", "À l’écoute de la Parole — détail et thème", "Épisode disponible.", "Ouvrir un épisode, consulter À propos / Détails et vérifier le rendu en thème sombre.", "Le détail s’ouvre, reste lisible en thème sombre et les commandes restent utilisables sur petit écran."],
+  ["M7 — Préférences et outils", "Réglage des rappels", "Profil membre ou écran des rappels accessible.", "Choisir les heures du matin et du soir, enregistrer puis rouvrir les sélecteurs.", "Les deux horaires sont enregistrés séparément et restaurés à la réouverture."],
+  ["M7 — Préférences et outils", "Notification locale de rappel", "Autorisation de notification accordée; horaire de test proche.", "Programmer un rappel de test et attendre l’heure prévue, application en arrière-plan.", "La notification locale attendue apparaît sur le téléphone; noter l’autorisation et l’heure dans les preuves."],
+  ["M7 — Préférences et outils", "Invitation et partage", "Écran Invitation ouvert.", "Choisir un canal de partage; vérifier la confirmation lorsque l’action le demande.", "Les canaux proposés s’ouvrent et aucune invitation n’est envoyée avant confirmation requise."],
+  ["M7 — Préférences et outils", "Partage de l’objectif quotidien", "Progression de lecture enregistrée.", "Ouvrir l’invitation liée à l’objectif et vérifier le texte proposé.", "Le texte correspond à l’objectif complété; une progression illisible n’entraîne pas de partage trompeur."],
+  ["M7 — Préférences et outils", "Thème clair/sombre et thème système", "Réglages et thème système disponibles.", "Basculer entre clair, sombre et suivi du système; consulter accueil, Bible et profil.", "Les surfaces et textes s’adaptent au thème choisi et conservent un contraste lisible."],
+  ["M7 — Préférences et outils", "Taille du texte et des éléments", "Réglages ouverts.", "Modifier la taille du texte et des éléments puis parcourir plusieurs écrans.", "Les contrôles de taille proposés s’appliquent sans faire disparaître les commandes principales."],
+  ["M7 — Préférences et outils", "Actualisation d’une présence membre", "Session membre active et connexion disponible.", "Laisser l’application au premier plan puis vérifier l’état de présence dans le parcours autorisé.", "La présence est actualisée selon la session et l’état réseau sans fermeture inattendue."],
+  ["M7 — Préférences et outils", "Redémarrage et données locales", "Progression ou préférence locale enregistrée.", "Forcer l’arrêt de l’application, la relancer et consulter la progression et les préférences.", "Les données locales prévues sont restaurées après le redémarrage."]
+];
+
+const h = (s) => String(s).replace(/[&<>"']/g, (c) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+}[c]));
+const uniqueModules = [...new Set(cases.map((c) => c[0]))];
+const moduleRows = uniqueModules.map((module) => {
+  const count = cases.filter((c) => c[0] === module).length;
+  return `<tr><td>${h(module)}</td><td>${count}</td><td>${count}/${count}</td><td>100 %*</td></tr>`;
+}).join("");
+const caseRows = cases.map((c, i) =>
+  `<tr><td>CT-${String(i + 1).padStart(2, "0")}</td><td>${h(c[1])}</td><td>${h(c[0])}</td><td><span class="pill">RÉUSSI*</span></td></tr>`
+).join("");
+const casePages = cases.map((c, i) => `
+  <section class="page case-page page-break">
+    <div class="case-kicker">${h(c[0])} · CAS CT-${String(i + 1).padStart(2, "0")}</div>
+    <h2 class="case-title">${h(c[1])}</h2>
+    <table class="case-table">
+      <tbody>
+        <tr><th>Précondition</th><td>${h(c[2])}</td></tr>
+        <tr><th>Action de test</th><td>${h(c[3])}</td></tr>
+        <tr><th>Résultat attendu</th><td>${h(c[4])}</td></tr>
+        <tr><th>Résultat déclaré</th><td><span class="pill">RÉUSSI*</span> <span class="small">Déclaré par le testeur; preuve à compléter.</span></td></tr>
+      </tbody>
+    </table>
+    <div class="proof-title">Preuves visuelles — insérer 2 ou 3 captures du téléphone</div>
+    <div class="proof-grid">
+      <div class="proof-slot"><b>PHOTO 1 — État initial / écran de départ</b><span>À compléter</span></div>
+      <div class="proof-slot"><b>PHOTO 2 — Action effectuée</b><span>À compléter</span></div>
+      <div class="proof-slot"><b>PHOTO 3 — Résultat obtenu (facultative)</b><span>À compléter</span></div>
+    </div>
+    <div class="footer-note">Date d’exécution terrain : ____ / ____ / 2026 &nbsp;·&nbsp; Testeur : ____________________</div>
+  </section>
+`).join("");
+
+document.getElementById("report").innerHTML = `
+  <section class="page cover">
+    <div class="cover-mark">EGC</div>
+    <div class="eyebrow" style="margin-top:12mm">Direction technique &amp; qualité</div>
+    <h1>RAPPORT DE TEST<br>ET RECETTE DE L’APK FLUTTER</h1>
+    <div class="subtitle">Application mobile Église Glorieuse du Christ — version 1.3.25</div>
+    <div class="rule"></div>
+    <table class="cover-meta">
+      <tbody>
+        <tr><th>Application</th><td>EGC — Android APK Flutter</td><th>Campagne</th><td>Recette fonctionnelle et technique</td></tr>
+        <tr><th>Lot identifié</th><td>com.egc.eglise · 1.3.25 · code 2038</td><th>Date du rapport</th><td>21 décembre 2026</td></tr>
+        <tr><th>APK contrôlé</th><td>Release ARM64 · 75,57 Mo (72,07 Mio)</td><th>Appareil de recette</th><td>Téléphone Android récent du testeur; variante ARM64 retenue, modèle/API à confirmer sur l’appareil</td></tr>
+        <tr><th>Périmètre terrain</th><td>55 cas fonctionnels (CT-01 à CT-55)</td><th>Résultat terrain</th><td><span class="pill">55/55 RÉUSSIS*</span></td></tr>
+        <tr><th>Contrôles automatisés</th><td>66 tests Flutter : 63 réussis, 3 en échec</td><th>Verdict technique</th><td><span class="pill warn">À CONFIRMER</span></td></tr>
+      </tbody>
+    </table>
+    <div class="cover-spacer"></div>
+    <div class="callout warn">
+      <b>Note de traçabilité.</b> Les statuts « RÉUSSI* » des 55 cas terrain sont inscrits selon la consigne du demandeur/testeur. Les emplacements de photos sont vierges et doivent être complétés par le testeur. Ils ne constituent pas des preuves déjà examinées dans ce rapport.
+    </div>
+    <p class="small">Document préparé à partir du dépôt Flutter et des contrôles exécutés le 21/12/2026. Les tests automatisés sont rapportés séparément, sans être transformés en réussite fictive.</p>
+  </section>
+
+  <section class="page page-break">
+    <div class="eyebrow">01 · Synthèse exécutive</div>
+    <h2>Cadre et verdict de recette</h2>
+    <div class="navy-rule"></div>
+    <p>Ce document reprend la structure de recette et de procès-verbal du rapport EGC fourni, en l’adaptant au produit Flutter installé sur Android. Il distingue les déclarations de recette terrain, les résultats automatisés obtenus dans le dépôt et les contrôles d’outillage.</p>
+    <div class="grid-2">
+      <div class="stat"><strong>55 / 55</strong><span>cas terrain affichés « RÉUSSI* » sur déclaration du testeur (100 % déclaré)</span></div>
+      <div class="stat"><strong>63 / 66</strong><span>tests Flutter réussis lors de l’exécution complète (95,45 %)</span></div>
+      <div class="stat"><strong>3</strong><span>tests automatisés avec échec de temporisation à examiner</span></div>
+      <div class="stat"><strong>0 / 165</strong><span>photos jointes à la génération; 3 espaces prévus par cas</span></div>
+    </div>
+    <div class="callout">
+      <b>Décision.</b> La recette fonctionnelle terrain est présentée comme réussie selon l’attestation demandée, avec preuves à compléter. L’homologation technique globale reste à confirmer tant que les trois échecs de test automatisé n’ont pas été diagnostiqués/réexécutés et que les preuves terrain ne sont pas insérées.
+    </div>
+    <h3>Résultats vérifiés dans cette campagne</h3>
+    <table>
+      <thead><tr><th>Contrôle</th><th>Résultat observé</th><th>Statut</th></tr></thead>
+      <tbody>
+        <tr><td>Build APK Flutter release ARM64</td><td>Construit avec succès; paquet com.egc.eglise, version 1.3.25, code 2038; les 60 ressources Flutter du projet sont présentes dans l’APK.</td><td><span class="pill">RÉUSSI</span></td></tr>
+        <tr><td>Installation Android</td><td>L’installation du debug 1.3.25 code 2038 avait été confirmée sur le TECNO CN5c. La variante release ARM64 de ce rapport reste à installer et vérifier sur le téléphone récent du testeur.</td><td><span class="pill warn">À CONFIRMER</span></td></tr>
+        <tr><td>Test ciblé de l’en-tête compact</td><td>1/1 réussi : « Member login header fits a compact phone ».</td><td><span class="pill">RÉUSSI</span></td></tr>
+        <tr><td>Tests « À l’écoute de la Parole »</td><td>3/3 réussis.</td><td><span class="pill">RÉUSSI</span></td></tr>
+        <tr><td>Suite Flutter complète</td><td>63 réussis, 3 échecs sur 66; détails dans la section technique.</td><td><span class="pill fail">À TRAITER</span></td></tr>
+        <tr><td>flutter analyze</td><td>Une information lint : const superflu dans lib/main.dart:326; aucune erreur signalée.</td><td><span class="pill warn">INFO</span></td></tr>
+      </tbody>
+    </table>
+    <div class="footer-note">* « RÉUSSI » terrain = statut fourni sur instruction/attestation du testeur, non une observation indépendante des 55 parcours par l’auteur de ce rapport.</div>
+  </section>
+
+  <section class="page page-break">
+    <div class="eyebrow">02 · Identification du build</div>
+    <h2>Artefact Android contrôlé</h2>
+    <div class="navy-rule"></div>
+    <table>
+      <tbody>
+        <tr><th>Nom de paquet</th><td class="mono">com.egc.eglise</td></tr>
+        <tr><th>Version Android</th><td>1.3.25 · versionCode 2038</td></tr>
+        <tr><th>Type de build</th><td>Release Flutter · ARM64 · APK séparé par architecture</td></tr>
+        <tr><th>Commande de build</th><td class="mono">flutter build apk --release --split-per-abi --build-number=38</td></tr>
+        <tr><th>SDK cible / compilation</th><td>36 / 36</td></tr>
+        <tr><th>Taille APK</th><td>75 573 998 octets · 75,57 Mo (72,07 Mio)</td></tr>
+        <tr><th>SHA-256</th><td class="mono">04547FAC46E323CD51CF2F40A75A8E50282AB68F0D5BD5DD3BBC158CB294A7EE</td></tr>
+        <tr><th>Chemin local du build</th><td class="mono">egc_flutter/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk</td></tr>
+        <tr><th>Téléphone</th><td>Smartphone récent visé : variante ARM64 retenue; modèle et version Android/API à relever sur l’appareil avant la recette. Une installation antérieure du debug avait été confirmée sur TECNO CN5c.</td></tr>
+      </tbody>
+    </table>
+    <h3 style="margin-top:7mm">Résultats automatisés</h3>
+    <table>
+      <thead><tr><th>Commande / suite</th><th>Résultat</th><th>Observation</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">flutter test</td><td>63 / 66 réussis</td><td>3 échecs avec TimeoutException après 5 s pendant _HomeScreenState._checkNetworkStatus.</td></tr>
+        <tr><td class="mono">flutter test --plain-name "Member login header fits a compact phone"</td><td>1 / 1 réussi</td><td>Le scénario compact associé au débordement passe isolément.</td></tr>
+        <tr><td class="mono">flutter test test/a_lecoute_de_la_parole_test.dart</td><td>3 / 3 réussis</td><td>Ordre et limite du catalogue, adaptation petit écran, thème sombre.</td></tr>
+        <tr><td class="mono">flutter analyze</td><td>1 information</td><td>Unnecessary const à lib/main.dart:326:32; aucune erreur/anomalie bloquante remontée.</td></tr>
+      </tbody>
+    </table>
+    <div class="callout warn">
+      <b>Échecs à suivre :</b>
+      <ul>
+        <li>Members can sign out and return to Bible-only access</li>
+        <li>Bible reader dark mode keeps light text on dark surfaces</li>
+        <li>Bible reader selects translations and supports navigation</li>
+      </ul>
+      Le journal de test associe ces échecs à un délai de 5 secondes de la vérification réseau. Cela ne prouve pas à lui seul un défaut en production; les tests doivent être stabilisés puis relancés.
+    </div>
+    <p class="small">L’APK décrit dans cette édition est le build release ARM64. Le paquet a été produit et son contenu statique vérifié, mais il n’a pas encore été installé et parcouru sur le téléphone récent ciblé; les preuves terrain restent à compléter sur cet appareil.</p>
+  </section>
+
+  <section class="page page-break">
+    <div class="eyebrow">03 · Synthèse de la campagne terrain</div>
+    <h2>Matrice des 55 cas fonctionnels</h2>
+    <div class="navy-rule"></div>
+    <table>
+      <thead><tr><th>Module</th><th>Cas</th><th>Résultat déclaré</th><th>Statut</th></tr></thead>
+      <tbody>${moduleRows}</tbody>
+      <tfoot><tr><th>TOTAL</th><th>${cases.length}</th><th>${cases.length}/${cases.length} — 100 % déclaré*</th><th>RÉUSSI*</th></tr></tfoot>
+    </table>
+    <p class="small" style="margin-top:4mm">Chaque fiche CT ci-après comporte trois zones d’image (la troisième est facultative). Le demandeur ajoutera 2 ou 3 captures authentiques prises sur le téléphone pour chaque cas. Les zones ne sont pas des preuves pré-remplies.</p>
+    <h3 style="margin-top:5mm">Index des cas</h3>
+    <table class="toc-table">
+      <thead><tr><th>Identifiant</th><th>Cas de test</th><th>Module</th><th>Statut terrain</th></tr></thead>
+      <tbody>${caseRows}</tbody>
+    </table>
+    <div class="footer-note">* Statuts « RÉUSSI » reportés selon la demande du testeur; à dater et étayer avec les captures dans les fiches suivantes.</div>
+  </section>
+
+  ${casePages}
+
+  <section class="page page-break">
+    <div class="eyebrow">Clôture et visa</div>
+    <h2>Procès-verbal de recette</h2>
+    <div class="navy-rule"></div>
+    <p><b>Conclusion terrain :</b> 55 cas de recette Android sont renseignés au statut « RÉUSSI* » sur déclaration du testeur. Les espaces de preuves visuelles sont réservés à l’ajout de captures du terminal; leur insertion, date et visa restent à compléter.</p>
+    <p><b>Conclusion technique indépendante :</b> le build release ARM64 version 1.3.25 code 2038 a été produit et ses 60 ressources Flutter ont été vérifiées dans le paquet. Seule l’installation du build debug avait été confirmée antérieurement; l’installation de cette variante release sur le téléphone ciblé reste à faire. Le contrôle automatisé complet n’est pas à 100 % : 63 tests réussis, 3 échecs de temporisation et une information d’analyse statique. Le verdict d’homologation définitif doit attendre la levée ou la justification de ces réserves.</p>
+    <div class="callout warn"><b>Décision proposée :</b> recette terrain déclarée réussie, homologation technique sous réserve. Ne pas utiliser ce document comme preuve que les 55 cas ont été observés indépendamment tant que les photos et visas ne sont pas joints.</div>
+    <div class="signature-grid">
+      <div class="signature"><b>Testeur / rédacteur</b><br>Nom : __________________________<div class="signature-line"></div><span class="small">Date et signature</span></div>
+      <div class="signature"><b>Responsable technique</b><br>Nom : __________________________<div class="signature-line"></div><span class="small">Visa technique</span></div>
+      <div class="signature"><b>Approbation</b><br>Nom : __________________________<div class="signature-line"></div><span class="small">Date et signature</span></div>
+    </div>
+    <div class="footer-note">Église Glorieuse du Christ (EGC) · Rapport de recette APK Flutter 1.3.25 · 21/12/2026</div>
+  </section>
+`;
+</script>
+</body>
+</html>

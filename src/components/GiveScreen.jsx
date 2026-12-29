@@ -1,5 +1,5 @@
 // src/screens/GiveScreen.jsx
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { API_URL as URL } from "../services/apiConfig";
 import egcLogo from "../assets/logoNew-transparent.png";
@@ -16,6 +16,7 @@ import {
   addDonationHistoryEntry,
   readDonationHistory,
 } from "../services/donationHistory";
+import "./GiveEditorial.css";
 
 const createIdempotencyKey = () => {
   const cryptoApi = globalThis.crypto;
@@ -654,9 +655,12 @@ const GivePaymentCard = ({ method, index, total, position, onSelect }) => {
   const isCurrent = position === "current";
 
   return (
-    <article
+    <button
+      type="button"
       className={`give-payment-card is-${position}`}
-      aria-hidden={isCurrent ? undefined : true}
+      aria-label={`Choisir ${method.label}, moyen de paiement ${index + 1} sur ${total}`}
+      aria-current={isCurrent ? "true" : undefined}
+      onClick={onSelect}
     >
       <img className="give-payment-card-image" src={method.cardImage} alt="" draggable="false" />
       <div className="give-payment-card-copy">
@@ -668,12 +672,11 @@ const GivePaymentCard = ({ method, index, total, position, onSelect }) => {
           </div>
         </div>
       </div>
-      {isCurrent && (
-        <button className="give-payment-card-choose" type="button" onClick={onSelect}>
-          Choisir ce moyen
-        </button>
-      )}
-    </article>
+      <span className="give-payment-card-choose">
+        {isCurrent ? "Choisir ce moyen" : "Sélectionner"}
+        <span aria-hidden="true">→</span>
+      </span>
+    </button>
   );
 };
 
@@ -917,10 +920,11 @@ const DonationIntro = () => (
 
 const GiveScreen = ({ dark = false }) => {
   const [modal, setModal] = useState(null);
-  const [activePaymentSlide, setActivePaymentSlide] = useState(0);
+  const [activePaymentSlide, setActivePaymentSlide] = useState(1);
   const [selectedPaymentMethodId, setSelectedPaymentMethodId] = useState(null);
   const [previewPhone, setPreviewPhone] = useState("");
   const [showDonationIntro, setShowDonationIntro] = useState(true);
+  const paymentPageRef = useRef(null);
   const isAndroidApp = Capacitor.getPlatform() === "android";
   useEffect(() => {
     const introTimeout = window.setTimeout(() => setShowDonationIntro(false), 5000);
@@ -936,6 +940,32 @@ const GiveScreen = ({ dark = false }) => {
     }
   });
   const { entries: donationHistory, error: historyError } = historyState;
+
+  useEffect(() => {
+    if (isAndroidApp || showDonationIntro) return undefined;
+    const revealElements = Array.from(
+      paymentPageRef.current?.querySelectorAll("[data-give-reveal]") || [],
+    );
+    if (!revealElements.length) return undefined;
+    if (!("IntersectionObserver" in window)) {
+      revealElements.forEach((element) => element.classList.add("is-revealed"));
+      return undefined;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-revealed");
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.12 },
+    );
+    revealElements.forEach((element) => observer.observe(element));
+    return () => observer.disconnect();
+  }, [activePaymentSlide, isAndroidApp, selectedPaymentMethodId, showDonationIntro]);
 
   const recordDonation = (entry) => {
     const nextHistory = addDonationHistoryEntry(undefined, entry);
@@ -1109,6 +1139,15 @@ const GiveScreen = ({ dark = false }) => {
 
   const paymentMethods = [
     {
+      id: "visa",
+      label: "Carte bancaire · Mastercard",
+      sub: "Visa / Mastercard · paiement par carte",
+      cardImage: visaPaymentCard,
+      selectedCardImage: visaPaymentCardBlank,
+      accent: "#C9A24D",
+      accentText: "#0D0D0D",
+    },
+    {
       id: "mtn",
       label: "MTN Mobile Money",
       sub: "Mobile Money · Congo",
@@ -1124,15 +1163,6 @@ const GiveScreen = ({ dark = false }) => {
       cardImage: airtelPaymentCard,
       selectedCardImage: airtelPaymentCardMsisdn,
       accent: "#E30613",
-      accentText: "#fff",
-    },
-    {
-      id: "visa",
-      label: "Visa / Mastercard",
-      sub: "Carte bancaire internationale",
-      cardImage: visaPaymentCard,
-      selectedCardImage: visaPaymentCardBlank,
-      accent: "#0057A6",
       accentText: "#fff",
     },
     {
@@ -1157,11 +1187,29 @@ const GiveScreen = ({ dark = false }) => {
       position: offset === 0 ? "current" : offset < 0 ? "prev" : "next",
     };
   });
+  const choosePaymentMethod = (methodId) => {
+    setSelectedPaymentMethodId(methodId);
+    setPreviewPhone("");
+  };
 
   return (
-    <main className={`give-payment-page${dark ? " is-dark" : ""}`}>
+    <main
+      ref={paymentPageRef}
+      className={`give-payment-page is-editorial${dark ? " is-dark" : ""}`}
+    >
+      <header className="give-payment-page-heading" data-give-reveal>
+        <span>FAIRE UN DON · EGC</span>
+        <h1 className="give-payment-choice-heading">
+          {selectedMethod ? "Préparez votre don" : "Choisissez votre moyen de paiement"}
+        </h1>
+        <p>
+          {selectedMethod
+            ? `Complétez les informations pour poursuivre avec ${selectedMethod.label}.`
+            : "Choisissez une option pour poursuivre votre don en toute simplicité."}
+        </p>
+      </header>
       {selectedMethod ? (
-        <div className="give-selected-payment-layout">
+        <div className="give-selected-payment-layout" data-give-reveal>
           <section className="give-selected-payment-card-column" aria-label="Moyen de paiement sélectionné">
             <button
               className="give-selected-payment-back"
@@ -1201,8 +1249,11 @@ const GiveScreen = ({ dark = false }) => {
         </div>
       ) : (
         <>
-          <h1 className="give-payment-choice-heading">Choisissez votre moyen de paiement</h1>
-          <section className="give-payment-carousel" aria-label="Moyens de paiement">
+          <section
+            className="give-payment-carousel"
+            aria-label="Moyens de paiement"
+            data-give-reveal
+          >
             <button
               className="give-payment-carousel-arrow is-prev"
               type="button"
@@ -1220,10 +1271,7 @@ const GiveScreen = ({ dark = false }) => {
                 index={index}
                 total={paymentMethods.length}
                 position={position}
-                onSelect={() => {
-                  setSelectedPaymentMethodId(method.id);
-                  setPreviewPhone("");
-                }}
+                onSelect={() => choosePaymentMethod(method.id)}
               />
             ))}
             <button
@@ -1237,7 +1285,15 @@ const GiveScreen = ({ dark = false }) => {
               <span aria-hidden="true">›</span>
             </button>
           </section>
-          <div className="give-payment-carousel-dots" aria-label="Position dans le carrousel">
+          <p className="give-payment-position" role="status" aria-live="polite">
+            MOYEN DE PAIEMENT · {activePaymentSlide + 1}/{paymentMethods.length}
+          </p>
+          <div
+            className="give-payment-carousel-dots"
+            role="group"
+            aria-label="Choisir un moyen de paiement"
+            data-give-reveal
+          >
             {paymentMethods.map((method, index) => (
               <button
                 key={method.id}
@@ -1252,42 +1308,13 @@ const GiveScreen = ({ dark = false }) => {
         </>
       )}
 
-{/* ── Verset ───────────────────────────────────── */}
-<div
-  style={{
-    margin: "28px 0 20px",
-    padding: "20px",
-    borderRadius: 16,
-    background: dark ? "#2c2c2e" : "#f8f5ec",
-    border: `1px solid ${dark ? "#d8b75b55" : "#d8c48a"}`,
-    textAlign: "center",
-  }}
->
-
-  <h2
-    style={{
-      margin: "0 0 12px",
-      color: dark ? "#e8cf8a" : "#9a762d",
-      fontSize: 15,
-      fontFamily: "Georgia, serif",
-    }}
-  >
-    2 Corinthiens 9:7
-  </h2>
-
-  <p
-    style={{
-      margin: 0,
-      color: dark ? "#e6e0d2" : "#4d4638",
-      fontSize: 14,
-      lineHeight: 1.7,
-      fontStyle: "italic",
-      fontFamily: "Georgia, serif",
-    }}
-  >
-    Que chacun donne comme il l’a résolu en son cœur, sans tristesse ni contrainte ; car Dieu aime celui qui donne avec joie.
-  </p>
-</div>
+      <blockquote className="give-payment-verse" data-give-reveal>
+        <p>
+          « Que chacun donne comme il l’a résolu en son cœur, sans tristesse ni contrainte ;
+          car Dieu aime celui qui donne avec joie. »
+        </p>
+        <cite>2 Corinthiens 9:7</cite>
+      </blockquote>
 
       
     </main>

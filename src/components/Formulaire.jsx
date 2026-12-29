@@ -100,7 +100,8 @@ const steps = [
   { id:"bapteme", tag:"Foi", q:"Êtes-vous baptisé(e) ?", sub:"Baptême par immersion totale.", type:"yn", required:true },
   { id:"statut", tag:"Engagement", q:"Quel est votre statut dans l'église ?", sub:"Choisissez celui qui vous correspond le mieux.", type:"choices", choices:["Assistant(e)","En service","En formation"], required:true },
   { id:"services", tag:"Service", q:"Dans quel département servez-vous  ?", sub:"Sélectionnez le département", type:"select", options:[
-    {value:"Accueil",label:"Accueil"},{value:"Chantre",label:"Chantre/ Musique"},
+    {value:"Accueil",label:"Accueil"},{value:"Intégration",label:"Intégration"},
+    {value:"Chantre",label:"Chantre/ Musique"},
     {value:"Sonorisation",label:"Sonorisation"},{value:"Sécurité",label:"Sécurité"},
     {value:"Logistique",label:"Logistique"},{value:"NTIC",label:"NTIC"},
     {value:"Administration",label:"Administration / Finance"},{value:"Traduction",label:"Traduction / Langues"},
@@ -123,17 +124,17 @@ const selectArrowBg = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2
 
 // ── SVGs
 const ChevronLeft = () => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+  <svg className="site-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
     <polyline points="15 18 9 12 15 6"/>
   </svg>
 );
 const ChevronRight = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+  <svg className="site-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <polyline points="9 18 15 12 9 6"/>
   </svg>
 );
 const CheckIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+  <svg className="site-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <polyline points="20 6 9 17 4 12"/>
   </svg>
 );

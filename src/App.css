@@ -37,6 +37,30 @@ body,
   margin: 0;
 }
 
+img[data-image-state="loading"] {
+  background-color: #e7e5df;
+  background-image: linear-gradient(100deg, #e7e5df 20%, #f7f6f2 50%, #e7e5df 80%);
+  background-size: 220% 100%;
+  animation: image-skeleton-shimmer 1.2s ease-in-out infinite;
+}
+
+@keyframes image-skeleton-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: -120% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  img[data-image-state="loading"] {
+    animation: none;
+    background-position: center;
+  }
+}
+
 body {
   min-height: 100vh;
   background:
@@ -62,6 +86,20 @@ a:focus-visible {
 .app-shell,
 .app-shell * {
   -webkit-tap-highlight-color: transparent;
+}
+
+.app-web:not(.app-shell-admin) svg.lucide,
+.app-web:not(.app-shell-admin) svg[stroke-width="0"],
+.app-web:not(.app-shell-admin) svg.site-icon,
+.editorial-site svg.lucide,
+.editorial-site svg[stroke-width="0"],
+.editorial-site svg.site-icon {
+  display: none !important;
+}
+
+.app-web:not(.app-shell-admin) :where([class*="icon"]):has(> svg.lucide, > svg[stroke-width="0"], > svg.site-icon),
+.editorial-site :where([class*="icon"]):has(> svg.lucide, > svg[stroke-width="0"], > svg.site-icon) {
+  display: none !important;
 }
 
 :root {
@@ -3937,6 +3975,36 @@ html[data-theme="dark"] .personalized-plan-check input {
   font-size: 10px;
 }
 
+.admin-member-presence,
+.admin-member-last-seen {
+  display: block;
+}
+
+.admin-member-presence {
+  color: var(--app-muted);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.admin-member-presence.is-online {
+  color: #1a7549;
+}
+
+.admin-member-last-seen {
+  max-width: 180px;
+  margin-top: 4px;
+  color: var(--app-muted);
+  font-size: 10px;
+}
+
+.admin-member-delete {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 7px;
+  color: #8d302b;
+}
+
 .admin-member-create-form {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
@@ -3964,6 +4032,47 @@ html[data-theme="dark"] .personalized-plan-check input {
 }
 
 .admin-member-create-form .admin-primary-button {
+  min-height: 40px;
+}
+
+.admin-member-broadcast-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  align-items: end;
+  gap: 12px;
+}
+
+.admin-member-broadcast-form label {
+  display: grid;
+  gap: 6px;
+  color: var(--app-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.admin-member-broadcast-form input,
+.admin-member-broadcast-form select,
+.admin-member-broadcast-form textarea {
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 11px;
+  border: 1px solid var(--app-border);
+  border-radius: 9px;
+  background: var(--app-bg);
+  color: var(--app-text);
+  font: inherit;
+}
+
+.admin-member-broadcast-form textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.admin-member-broadcast-body {
+  grid-column: 1 / -1;
+}
+
+.admin-member-broadcast-form .admin-primary-button {
   min-height: 40px;
 }
 

@@ -1,0 +1,387 @@
+.egc-fullscreen-menu {
+  font-family: Inter, Arial, sans-serif;
+}
+
+.egc-menu-backdrop {
+  opacity: 0;
+  transition: opacity 500ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.egc-menu-backdrop.is-visible {
+  opacity: 1;
+}
+
+.egc-menu-panel {
+  opacity: 0;
+  transform: translateY(-100%);
+  transition:
+    opacity 500ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 500ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.egc-menu-panel.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.egc-menu-top,
+.egc-menu-event,
+.egc-menu-navigation,
+.egc-menu-panel > div > div:last-child {
+  opacity: 0;
+  transform: translateY(-8px);
+  transition:
+    opacity 400ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 400ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.egc-menu-panel.is-visible .egc-menu-top,
+.egc-menu-panel.is-visible .egc-menu-event,
+.egc-menu-panel.is-visible .egc-menu-navigation,
+.egc-menu-panel.is-visible > div > div:last-child {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.egc-menu-panel.is-visible .egc-menu-event {
+  transition-delay: 75ms;
+}
+
+.egc-menu-panel.is-visible .egc-menu-navigation {
+  transition-delay: 150ms;
+}
+
+.egc-menu-panel.is-visible > div > div:last-child {
+  transition-delay: 200ms;
+}
+
+.egc-menu-column {
+  opacity: 0;
+  transform: translateY(-8px);
+  transition:
+    opacity 400ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 400ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.egc-menu-panel.is-visible .egc-menu-column {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.egc-menu-panel.is-visible .egc-menu-column:nth-child(2) {
+  transition-delay: 75ms;
+}
+
+.egc-menu-panel.is-visible .egc-menu-column:nth-child(3) {
+  transition-delay: 150ms;
+}
+
+.egc-menu-search {
+  min-width: min(360px, 100%);
+  background: #141414;
+  color: #ffffff;
+}
+
+.egc-menu-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #ffffff;
+  font: inherit;
+  font-size: 13px;
+}
+
+.egc-menu-search input::placeholder {
+  color: #a3a3a3;
+  opacity: 1;
+}
+
+.egc-menu-quick-link {
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-decoration: none;
+}
+
+.egc-menu-quick-link:hover,
+.egc-menu-quick-link:focus-visible {
+  color: #c9a24d;
+}
+
+@media (min-width: 900px) {
+  html[data-platform="web"] .app-web .app-header .web-menu-toggle {
+    display: grid !important;
+  }
+}
+
+html[data-platform="web"] .app-web .app-header .web-menu-toggle span {
+  transition-duration: 300ms;
+}
+
+.egc-fullscreen-menu h2,
+.egc-fullscreen-menu h3,
+.egc-menu-link {
+  font-family: "Plus Jakarta Sans", Inter, Arial, sans-serif;
+}
+
+.egc-menu-link::after {
+  position: absolute;
+  right: 0;
+  bottom: -5px;
+  left: 0;
+  height: 1px;
+  background: #c9a24d;
+  content: "";
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.egc-menu-link:hover::after,
+.egc-menu-link:focus-visible::after {
+  transform: scaleX(1);
+}
+
+.egc-menu-link:hover,
+.egc-menu-link:focus-visible {
+  color: #c9a24d;
+}
+
+.egc-fullscreen-menu .egc-menu-link.egc-menu-donate {
+  color: #0d0d0d;
+}
+
+.egc-menu-donate::after {
+  display: none;
+}
+
+.egc-fullscreen-menu .egc-menu-link.egc-menu-donate:hover,
+.egc-fullscreen-menu .egc-menu-link.egc-menu-donate:focus-visible {
+  background: transparent;
+  color: #ffffff;
+}
+
+.egc-menu-app-download {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.75fr) minmax(0, 1.7fr) minmax(190px, 0.6fr);
+  align-items: start;
+  gap: 20px;
+  padding: 26px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+  color: #ffffff;
+}
+
+.egc-menu-app-intro {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.egc-menu-app-icon,
+.egc-menu-apk-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  place-items: center;
+  border: 1px solid rgba(201, 162, 77, 0.45);
+  border-radius: 12px;
+  background: #1b1a16;
+  color: #e0bb67;
+  font-size: 22px;
+}
+
+.egc-menu-app-kicker {
+  color: #e0bb67;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.16em;
+}
+
+.egc-menu-app-intro h3 {
+  margin: 7px 0;
+  color: #ffffff;
+  font-size: 17px;
+  line-height: 1.35;
+}
+
+.egc-menu-app-intro p {
+  margin: 0;
+  color: #d3d3d3;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.egc-menu-apk-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.egc-menu-apk-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 13px;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: #141414;
+}
+
+.egc-menu-apk-details {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.egc-menu-apk-icon {
+  width: 34px;
+  height: 34px;
+  flex-basis: 34px;
+  border-color: rgba(139, 209, 159, 0.25);
+  background: #173a2b;
+  color: #a4e0b3;
+  font-size: 18px;
+}
+
+.egc-menu-apk-details strong,
+.egc-menu-apk-details small {
+  display: block;
+}
+
+.egc-menu-apk-details strong {
+  color: #ffffff;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.egc-menu-apk-details small {
+  margin-top: 3px;
+  color: #d3d3d3;
+  font-size: 11px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.egc-menu-apk-download,
+.egc-menu-app-stores a {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+
+.egc-menu-apk-download {
+  border: 1px solid #c9a24d;
+  background: #c9a24d;
+  color: #0d0d0d;
+}
+
+.egc-menu-apk-download:hover,
+.egc-menu-apk-download:focus-visible {
+  background: #ffffff;
+  color: #0d0d0d;
+}
+
+.egc-menu-app-stores {
+  display: grid;
+  gap: 8px;
+}
+
+.egc-menu-app-stores a {
+  justify-content: flex-start;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  text-align: left;
+}
+
+.egc-menu-app-stores a:hover,
+.egc-menu-app-stores a:focus-visible {
+  border-color: #e0bb67;
+  color: #ffe3a0;
+}
+
+.egc-menu-app-stores a svg:last-child {
+  margin-left: auto;
+}
+
+.egc-menu-app-stores p {
+  margin: 0;
+  color: #d3d3d3;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.egc-menu-apk-download:focus-visible,
+.egc-menu-app-stores a:focus-visible {
+  outline: 3px solid #e0bb67;
+  outline-offset: 3px;
+}
+
+.egc-menu-social {
+  border-radius: 2px;
+}
+
+@media (max-width: 1100px) {
+  .egc-menu-app-download {
+    grid-template-columns: minmax(200px, 0.7fr) minmax(0, 1.5fr);
+  }
+
+  .egc-menu-app-stores {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+  }
+
+  .egc-menu-app-stores p {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 700px) {
+  .egc-menu-app-download {
+    grid-template-columns: 1fr;
+  }
+
+  .egc-menu-apk-grid,
+  .egc-menu-app-stores {
+    grid-template-columns: 1fr;
+  }
+
+  .egc-menu-app-stores {
+    grid-column: auto;
+  }
+
+  .egc-menu-app-stores p {
+    grid-column: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .egc-fullscreen-menu,
+  .egc-menu-backdrop,
+  .egc-menu-panel,
+  .egc-menu-column,
+  .egc-menu-top,
+  .egc-menu-event,
+  .egc-menu-navigation,
+  .egc-menu-link::after,
+  .egc-menu-close,
+  .egc-menu-donate,
+  .egc-menu-donate svg,
+  .egc-menu-apk-download,
+  .egc-menu-app-stores a {
+    transition: none !important;
+  }
+}

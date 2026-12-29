@@ -13,7 +13,7 @@ if (!Number.isInteger(trustProxyHops) || trustProxyHops < 0 || trustProxyHops > 
   throw new Error("TRUST_PROXY_HOPS must be an integer between 0 and 10.");
 }
 
-const { app } = createApp({
+const { app, db } = createApp({
   databasePath: process.env.DATABASE_PATH ?? "./data/egc.sqlite",
   jwtSecret: process.env.JWT_SECRET,
   adminEmail: process.env.ADMIN_EMAIL,
@@ -26,6 +26,23 @@ const { app } = createApp({
   liveKitApiKey: process.env.LIVEKIT_API_KEY,
   liveKitApiSecret: process.env.LIVEKIT_API_SECRET,
 });
+
+const deleteExpiredAnnouncements = db.prepare(`
+  DELETE FROM announcements
+  WHERE expires_at != '' AND julianday(expires_at) <= julianday('now')
+`);
+deleteExpiredAnnouncements.run();
+const announcementExpiryTimer = setInterval(
+  () => {
+    try {
+      deleteExpiredAnnouncements.run();
+    } catch (error) {
+      console.error("Could not remove expired announcements:", error);
+    }
+  },
+  30_000,
+);
+announcementExpiryTimer.unref();
 
 const server = app.listen(port, "0.0.0.0", () => {
   console.log(`EGC API listening on port ${port}`);

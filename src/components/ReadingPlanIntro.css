@@ -56,6 +56,14 @@
   text-shadow: 0 3px 20px rgba(0, 0, 0, 0.42);
 }
 
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .reading-plan-intro .reading-plan-intro-copy h1 {
+  color: #ffffff !important;
+}
+
+html[data-theme][data-platform="web"] .app-web.app-secondary-editorial .reading-plan-intro .reading-plan-intro-copy > span {
+  color: #e1c47f !important;
+}
+
 @keyframes reading-plan-intro-zoom {
   0%,
   100% {

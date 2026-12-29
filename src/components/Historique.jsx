@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
+  ArrowRight,
   Calendar,
   CheckCircle2,
   ChevronRight,
@@ -12,12 +13,22 @@ import { Link, useNavigate } from "react-router-dom";
 
 import planLecture from "../plan_lecture.json";
 import bible from "../bible_segond_21_fr.json";
+import "./Historique.css";
 
 // ============================================================
 // CONFIGURATION
 // ============================================================
 
 const TOTAL_JOURS = 334;
+
+function formatCompletionDate(value) {
+  if (!value) return "Date indisponible";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Date indisponible";
+  return new Intl.DateTimeFormat("fr-FR", {
+    dateStyle: "long",
+  }).format(date);
+}
 
 // ============================================================
 // OUTILS BIBLE
@@ -707,6 +718,14 @@ function parseReading(reading) {
 
 function Historique({ dark }) {
   const navigate = useNavigate();
+
+  const handleBack = () => {
+    if (window.history.state?.idx > 0) {
+      navigate(-1);
+      return;
+    }
+    navigate("/bible", { replace: true });
+  };
 
   const [historique, setHistorique] =
     useState([]);
@@ -1650,83 +1669,62 @@ const programmeTermine =
   // ==========================================================
 
   return (
-    <div
-      style={{
-        minHeight: "100vh",
-        padding: "35px 20px",
-        background: dark
-          ? "#101c2e"
-          : "#ffffff",
-        color: dark
-          ? "#f0e6c8"
-          : "#173b70",
-      }}
-    >
-      <div
-        style={{
-          maxWidth: 700,
-          margin: "0 auto",
-        }}
-      >
-       
-        {/* ==================================================
-            AUCUN JOUR
-        ================================================== */}
+    <main className="historique-page min-h-[calc(100svh-72px)] w-full bg-[#0D0D0D] px-5 py-8 md:px-10 md:py-12">
+      <div className="mx-auto flex w-full max-w-4xl flex-col gap-8">
+        <header className="historique-header rounded-sm border border-white/15 bg-[#141414] p-7 md:p-10">
+          <button
+            type="button"
+            className="historique-back group inline-flex min-h-11 items-center gap-2 border border-white/15 bg-transparent px-4 py-2 text-sm font-semibold text-white transition-all duration-300 hover:-translate-y-0.5 hover:border-[#C9A24D] hover:bg-[#C9A24D] hover:text-[#0D0D0D]"
+            onClick={handleBack}
+          >
+            <span
+              aria-hidden="true"
+              className="inline-block transition-transform duration-300 group-hover:-translate-x-1"
+            >
+              ←
+            </span>
+            Retour
+          </button>
+          <span className="historique-eyebrow mt-8 block text-[10px] font-semibold uppercase tracking-[0.25em] text-[#C9A24D]">
+            PAROLE &amp; SUIVI · EGC
+          </span>
+          <h1 className="historique-title mt-4 text-[clamp(2.25rem,5vw,4rem)] font-extrabold leading-[1.05] tracking-[-0.05em] text-white">
+            Historique de lecture
+          </h1>
+        </header>
 
         {joursLus.length === 0 ? (
-          <div
-            style={{
-              padding: 30,
-              borderRadius: 18,
-              background: dark
-                ? "#16243a"
-                : "#ffffff",
-              border: dark
-                ? "1px solid #2c3e6b"
-                : "1px solid #e1e7f0",
-              textAlign: "center",
-            }}
+          <section
+            className="historique-empty rounded-sm border border-white/15 bg-[#141414] px-6 py-10 text-center md:px-10 md:py-14"
+            data-scroll-reveal
+            data-scroll-reveal-kind="card"
           >
             <CheckCircle2
-              size={40}
-              color="#c9a84c"
-              style={{
-                marginBottom: 12,
-              }}
+              aria-hidden="true"
+              className="mx-auto mb-5 text-[#C9A24D]"
+              size={44}
+              strokeWidth={1.5}
             />
-
-            <h2
-              style={{
-                margin: "0 0 8px",
-                fontSize: 19,
-              }}
-            >
+            <h2 className="historique-empty-title text-[clamp(1.5rem,3vw,2rem)] font-extrabold tracking-[-0.04em] text-white">
               Aucun jour terminé
             </h2>
-
-            <p
-              style={{
-                margin: 0,
-                color: dark
-                  ? "#a1a1a6"
-                  : "#6e6e73",
-                fontSize: 14,
-                lineHeight: 1.6,
-              }}
-            >
-              Les jours terminés dans
-              ton plan de lecture
-              apparaîtront ici.
+            <p className="historique-empty-description mx-auto mt-3 max-w-xl text-[15px] leading-7 text-[#D4D4D4]">
+              Les jours terminés dans ton plan de lecture apparaîtront ici.
             </p>
-          </div>
+            <Link
+              to="/PlanDeLecture"
+              className="historique-action group mx-auto mt-8 inline-flex min-h-11 items-center gap-3 border border-[#C9A24D] bg-[#C9A24D] px-5 py-2 text-sm font-bold text-[#0D0D0D] transition-all duration-300 hover:-translate-y-0.5 hover:bg-transparent hover:text-white"
+            >
+              Commencer un plan de lecture
+              <ArrowRight
+                aria-hidden="true"
+                size={17}
+                className="transition-transform duration-300 group-hover:translate-x-1.5"
+              />
+            </Link>
+          </section>
         ) : (
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: 12,
-            }}
-          >
+          <section className="historique-list grid gap-3" aria-label="Jours terminés">
             {joursLus.map(
               (numeroJour) => {
                 const jour =
@@ -1744,167 +1742,61 @@ const programmeTermine =
                   return null;
                 }
 
+                const historyItem = historique.find(
+                  (item) => Number(item?.jour) === Number(numeroJour),
+                );
+
                 return (
                   <button
                     key={numeroJour}
+                    type="button"
+                    className="historique-day-button group w-full text-left"
                     onClick={() =>
                       ouvrirJour(
                         numeroJour
                       )
                     }
-                    style={{
-                      width: "100%",
-                      padding: 18,
-                      borderRadius: 16,
-                      border: dark
-                        ? "1px solid #2c3e6b"
-                        : "1px solid #e1e7f0",
-                      background: dark
-                        ? "#16243a"
-                        : "#ffffff",
-                      color: dark
-                        ? "#f0e6c8"
-                        : "#173b70",
-                      cursor: "pointer",
-                      textAlign: "left",
-                      boxShadow: dark
-                        ? "0 5px 20px rgba(0,0,0,0.2)"
-                        : "0 5px 20px rgba(26,39,68,0.06)",
-                    }}
                   >
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems:
-                          "center",
-                        justifyContent:
-                          "space-between",
-                        gap: 15,
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems:
-                            "center",
-                          gap: 14,
-                        }}
-                      >
-                        <div
-                          style={{
-                            width: 48,
-                            height: 48,
-                            flexShrink: 0,
-                            borderRadius: 13,
-                            background:
-                              dark
-                                ? "#2c2c2e"
-                                : "#f0f4fb",
-                            border:
-                              "1px solid #c9a84c",
-                            color:
-                              "#c9a84c",
-                            display:
-                              "flex",
-                            alignItems:
-                              "center",
-                            justifyContent:
-                              "center",
-                            fontWeight: 700,
-                            fontSize: 14,
-                          }}
-                        >
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="flex items-center gap-4">
+                        <div className="historique-day-number grid size-12 shrink-0 place-items-center border border-[#C9A24D] bg-[#0D0D0D] text-sm font-bold text-[#C9A24D]">
                           {numeroJour}
                         </div>
 
                         <div>
-                          <div
-                            style={{
-                              color:
-                                "#c9a84c",
-                              fontSize: 11,
-                              fontWeight: 700,
-                              textTransform:
-                                "uppercase",
-                              marginBottom: 4,
-                            }}
-                          >
-                            Lecture terminée
+                          <div className="historique-day-label text-[10px] font-bold uppercase tracking-[0.18em] text-[#C9A24D]">
+                            Terminé
                           </div>
-
-                          <div
-                            style={{
-                              fontSize: 17,
-                              fontWeight: 700,
-                            }}
-                          >
-                            Jour{" "}
-                            {numeroJour}
+                          <div className="historique-day-title mt-1 text-base font-bold text-white">
+                            Jour {numeroJour}
                           </div>
+                          <time className="historique-day-date mt-1 block text-xs text-[#D4D4D4]">
+                            {formatCompletionDate(historyItem?.date_completion)}
+                          </time>
                         </div>
                       </div>
 
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems:
-                            "center",
-                          gap: 8,
-                          color:
-                            "#c9a84c",
-                        }}
-                      >
-                        <CheckCircle2
-                          size={20}
-                        />
-
+                      <div className="flex items-center gap-3 text-[#C9A24D]">
+                        <CheckCircle2 aria-hidden="true" size={20} />
                         <ChevronRight
+                          aria-hidden="true"
                           size={20}
+                          className="transition-transform duration-300 group-hover:translate-x-1"
                         />
                       </div>
                     </div>
 
-                    {/* APERÇU */}
-
-                    <div
-                      style={{
-                        marginTop: 15,
-                        paddingTop: 14,
-                        borderTop: dark
-                          ? "1px solid #2c3e6b"
-                          : "1px solid #e1e7f0",
-                        display: "grid",
-                        gap: 6,
-                        fontSize: 12,
-                        color: dark
-                          ? "#a1a1a6"
-                          : "#6e6e73",
-                      }}
-                    >
+                    <div className="historique-day-preview mt-4 grid gap-2 border-t border-white/15 pt-4 text-xs text-[#D4D4D4]">
                       {jour.matin && (
                         <div>
-                          <strong
-                            style={{
-                              color:
-                                "#c9a84c",
-                            }}
-                          >
-                            Matin :
-                          </strong>{" "}
+                          <strong className="font-semibold text-[#C9A24D]">Matin :</strong>{" "}
                           {jour.matin}
                         </div>
                       )}
 
                       {jour.soir && (
                         <div>
-                          <strong
-                            style={{
-                              color:
-                                "#c9a84c",
-                            }}
-                          >
-                            Soir :
-                          </strong>{" "}
+                          <strong className="font-semibold text-[#C9A24D]">Soir :</strong>{" "}
                           {jour.soir}
                         </div>
                       )}
@@ -1913,10 +1805,10 @@ const programmeTermine =
                 );
               }
             )}
-          </div>
+          </section>
         )}
       </div>
-    </div>
+    </main>
   );
 }
 

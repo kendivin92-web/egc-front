@@ -1,10 +1,13 @@
 import { useState, useEffect } from "react";
 import { Capacitor } from "@capacitor/core";
+import { ArrowRight, CalendarDays, MapPin, RotateCcw, Search, Tag, X } from "lucide-react";
 import { API_URL as API } from "../services/apiConfig";
 import { getOfflineData, setOfflineData } from "../services/offlineStorage.js";
+import { filterUnexpiredAnnouncements } from "../services/announcements.js";
 import { getSpeakerPortrait } from "../services/speakerPortraits.js";
 import { useNetworkStatus } from "../services/useNetworkStatus.js";
 import fallbackImage from "../assets/egc-worship.jpg";
+import assemblyHeroPhoto from "../assets/egc-assembly.jpg";
 import egcLogo from "../assets/logoNew-transparent.png";
 
 const getEventTitle = (event) => event.title || event.titre || "Événement";
@@ -15,6 +18,12 @@ const getEventImageUrl = (image) => {
   if (/^https?:\/\//i.test(image) || image.includes("/assets/")) return image;
   return `${API}/${image.replace(/^\/+/, "")}`;
 };
+const normalizeEventFilter = (value) => String(value || "")
+  .normalize("NFD")
+  .replace(/[\u0300-\u036f]/g, "")
+  .replace(/[^a-z0-9]+/gi, " ")
+  .trim()
+  .toLocaleLowerCase();
 
 export default function EventsPage({ dark }) {
 const isAndroidApp = Capacitor.getPlatform() === "android";
@@ -24,7 +33,7 @@ const [eventsUnavailable, setEventsUnavailable] = useState(false);
 const [cachedEvents, setCachedEvents] = useState(() => {
   try {
     const cached = JSON.parse(localStorage.getItem("evenements") || "[]");
-    return Array.isArray(cached) ? cached : [];
+    return filterUnexpiredAnnouncements(cached);
   } catch {
     return [];
   }
@@ -42,9 +51,13 @@ const C = {
     useEffect(() => {
       let active = true;
       getOfflineData("cache:annonces")
-        .then((cached) => {
+        .then(async (cached) => {
           if (active && Array.isArray(cached)) {
-            setEVENTS((current) => current.length > 0 ? current : cached);
+            const available = filterUnexpiredAnnouncements(cached);
+            setEVENTS((current) => current.length > 0 ? current : available);
+            if (available.length !== cached.length) {
+              await setOfflineData("cache:annonces", available);
+            }
           }
         })
         .catch((error) => {
@@ -67,10 +80,11 @@ const C = {
           
           const data = await res.json();
           if (!Array.isArray(data)) throw new Error("Réponse d’annonces invalide.");
-          setEVENTS(data);
-          setCachedEvents(data);
-          await setOfflineData("cache:annonces", data);
-          localStorage.setItem("evenements", JSON.stringify(data));
+          const available = filterUnexpiredAnnouncements(data);
+          setEVENTS(available);
+          setCachedEvents(available);
+          await setOfflineData("cache:annonces", available);
+          localStorage.setItem("evenements", JSON.stringify(available));
           setEventsUnavailable(false);
          
         } catch (error) {
@@ -81,6 +95,43 @@ const C = {
       };
       fetchFideles();
     }, [isOnline]);
+
+    useEffect(() => {
+      let active = true;
+      const pruneExpiredEvents = async () => {
+        if (!active) return;
+        setEVENTS((current) => filterUnexpiredAnnouncements(current));
+        setCachedEvents((current) => filterUnexpiredAnnouncements(current));
+        try {
+          const cached = await getOfflineData("cache:annonces");
+          if (!active || !Array.isArray(cached)) return;
+          const available = filterUnexpiredAnnouncements(cached);
+          if (available.length !== cached.length) {
+            await setOfflineData("cache:annonces", available);
+            localStorage.setItem("evenements", JSON.stringify(available));
+          }
+          const legacy = JSON.parse(localStorage.getItem("evenements") || "[]");
+          if (Array.isArray(legacy)) {
+            const availableLegacy = filterUnexpiredAnnouncements(legacy);
+            if (availableLegacy.length !== legacy.length) {
+              localStorage.setItem("evenements", JSON.stringify(availableLegacy));
+            }
+          }
+        } catch (error) {
+          console.error("Impossible de purger les annonces expirées du cache :", error);
+        }
+      };
+      const timer = window.setInterval(pruneExpiredEvents, 15_000);
+      const handleVisibilityChange = () => {
+        if (document.visibilityState === "visible") pruneExpiredEvents();
+      };
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+      return () => {
+        active = false;
+        window.clearInterval(timer);
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
+      };
+    }, []);
 
     useEffect(() => {
       if (EVENTS.length === 0 && cachedEvents.length > 0) setEVENTS(cachedEvents);
@@ -113,6 +164,17 @@ const CATEGORIES = [
   { key: "Retraite", label: "Retraite", emoji: "🏕️" },
   
 ];
+
+const WEB_CATEGORIES = [
+  { key: "tous", label: "Toutes les catégories", aliases: [] },
+  { key: "Cultes & Louange", label: "Cultes & Louange", aliases: ["culte", "louange"] },
+  { key: "Conférences", label: "Conférences", aliases: ["conference", "seminaire"] },
+  { key: "Jeunesse", label: "Jeunesse", aliases: ["jeunesse"] },
+  { key: "Formation", label: "Formation", aliases: ["formation"] },
+  { key: "Prière", label: "Prière", aliases: ["priere"] },
+  { key: "Spéciaux", label: "Spéciaux", aliases: ["special", "speciaux"] },
+  { key: "Retraite", label: "Retraite", aliases: ["retraite"] },
+];
   
   const [activeCat, setActiveCat] = useState("tous");
   const [searchQuery, setSearchQuery] = useState("");
@@ -120,24 +182,30 @@ const CATEGORIES = [
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [showAllEvents, setShowAllEvents] = useState(false);
   
-  const normalizedSearch = searchQuery.trim().toLocaleLowerCase();
-  const normalizedLocation = locationQuery.trim().toLocaleLowerCase();
+  const normalizedSearch = normalizeEventFilter(searchQuery);
+  const normalizedLocation = normalizeEventFilter(locationQuery);
+  const selectedWebCategory = WEB_CATEGORIES.find((category) => category.key === activeCat);
   const filteredEvents = EVENTS.filter((event) => {
-    const matchesCategory =
-      activeCat === "tous" || getEventCategory(event) === activeCat;
+    const normalizedCategory = normalizeEventFilter(getEventCategory(event));
+    const matchesCategory = activeCat === "tous" || (
+      selectedWebCategory
+        ? selectedWebCategory.aliases.some((alias) =>
+          normalizedCategory.includes(normalizeEventFilter(alias)))
+        : normalizedCategory === normalizeEventFilter(activeCat)
+    );
     const matchesLocation =
       !normalizedLocation ||
-      String(event.lieu || "").toLocaleLowerCase().includes(normalizedLocation);
-    const searchableText = [
+      [event.lieu, event.city, event.ville]
+        .some((value) => normalizeEventFilter(value).includes(normalizedLocation));
+    const searchableText = normalizeEventFilter([
       getEventTitle(event),
       getEventCategory(event),
       getEventDescription(event),
       event.orateur,
       event.lieu,
-    ]
-      .filter(Boolean)
-      .join(" ")
-      .toLocaleLowerCase();
+      event.city,
+      event.ville,
+    ].filter(Boolean).join(" "));
 
     return matchesCategory &&
       matchesLocation &&
@@ -155,6 +223,29 @@ const CATEGORIES = [
       ? getEventImageUrl(selectedEvent.orateurImage)
       : getSpeakerPortrait(selectedEvent.orateur)
     : "";
+  const hasActiveFilters = Boolean(normalizedSearch || normalizedLocation || activeCat !== "tous");
+  const heroImages = [EVENTS[0], EVENTS[1]].map((event, index) => ({
+    id: event?.id ?? `featured-fallback-${index}`,
+    src: event
+      ? getEventImageUrl(event.orateurImage || event.image || event.img)
+      : index === 0
+        ? fallbackImage
+        : assemblyHeroPhoto,
+  }));
+
+  useEffect(() => {
+    if (isAndroidApp || !selectedEvent) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") setSelectedEvent(null);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isAndroidApp, selectedEvent]);
 
   return isAndroidApp ? (
     <div className={`events-page${dark ? " is-dark" : ""}`} style={{ background: C.bg }}>
@@ -493,34 +584,46 @@ const CATEGORIES = [
     </div>
   ) : (
     <div className="events-site-page">
-      <section className="events-site-hero">
-        <div className="events-site-hero-glow events-site-hero-glow-one" aria-hidden="true" />
-        <div className="events-site-hero-glow events-site-hero-glow-two" aria-hidden="true" />
-        <div className="events-site-hero-orbit events-site-hero-orbit-one" aria-hidden="true" />
-        <div className="events-site-hero-orbit events-site-hero-orbit-two" aria-hidden="true" />
-        {EVENTS.slice(0, 2).map((event, index) => (
-          <div
-            key={event.id}
-            className={`events-site-hero-image events-site-hero-image-${index + 1}`}
-            aria-hidden="true"
-          >
-            <img
-              src={getEventImageUrl(event.orateurImage || event.image || event.img)}
-              alt=""
-              onError={(eventTarget) => {
-                eventTarget.currentTarget.onerror = null;
-                eventTarget.currentTarget.src = fallbackImage;
-              }}
-            />
-          </div>
-        ))}
+      <section className="events-site-hero" aria-labelledby="events-page-title">
+        <div className="events-site-hero-visual" aria-hidden="true">
+          {heroImages.map((event, index) => (
+            <div
+              key={event.id}
+              className={`events-site-hero-image events-site-hero-image-${index + 1}`}
+            >
+              <img
+                src={event.src}
+                alt=""
+                onError={(eventTarget) => {
+                  eventTarget.currentTarget.onerror = null;
+                  eventTarget.currentTarget.src = fallbackImage;
+                }}
+              />
+            </div>
+          ))}
+        </div>
         <div className="events-site-hero-content">
-          <span className="events-site-eyebrow">Vivez les temps forts de l’EGC</span>
-          <h1>Découvrez nos prochains événements</h1>
+          <span className="events-site-eyebrow">VIVEZ LES TEMPS FORTS DE L’EGC</span>
+          <h1 id="events-page-title">Découvrez nos prochains événements</h1>
           <p>Des rendez-vous pour grandir, partager et vivre la foi ensemble.</p>
-          <div className="events-site-search" role="search">
+        </div>
+      </section>
+
+      <main className="events-site-content" id="events-featured">
+        <form
+          className="events-site-search"
+          role="search"
+          aria-label="Rechercher et filtrer les événements"
+          onSubmit={(event) => {
+            event.preventDefault();
+            document.getElementById("events-list")?.scrollIntoView({
+              behavior: "smooth",
+              block: "start",
+            });
+          }}
+        >
             <label className="events-site-search-field">
-              <span className="events-site-search-icon" aria-hidden="true">⌕</span>
+              <Search className="events-site-search-icon" size={17} aria-hidden="true" />
               <input
                 type="search"
                 value={searchQuery}
@@ -533,20 +636,23 @@ const CATEGORIES = [
               />
             </label>
             <label className="events-site-search-field">
-              <span className="events-site-search-icon" aria-hidden="true">⌖</span>
-              <input
-                type="search"
+              <MapPin className="events-site-search-icon" size={17} aria-hidden="true" />
+              <select
                 value={locationQuery}
                 onChange={(event) => {
                   setLocationQuery(event.target.value);
                   setShowAllEvents(false);
                 }}
-                placeholder="Lieu"
                 aria-label="Filtrer par lieu"
-              />
+              >
+                <option value="">Tous les lieux</option>
+                <option value="Brazzaville">Brazzaville</option>
+                <option value="Pointe-Noire">Pointe-Noire</option>
+                <option value="Oyo">Oyo</option>
+              </select>
             </label>
             <label className="events-site-search-field events-site-category-field">
-              <span className="events-site-search-icon" aria-hidden="true">▦</span>
+              <Tag className="events-site-search-icon" size={17} aria-hidden="true" />
               <select
                 value={activeCat}
                 onChange={(event) => {
@@ -555,203 +661,216 @@ const CATEGORIES = [
                 }}
                 aria-label="Filtrer par catégorie"
               >
-                {CATEGORIES.map((category) => (
+                {WEB_CATEGORIES.map((category) => (
                   <option key={category.key} value={category.key}>
-                    {category.key === "tous" ? "Toutes les catégories" : category.label}
+                    {category.label}
                   </option>
                 ))}
               </select>
             </label>
-            <button
-              type="button"
-              className="events-site-search-submit"
-              aria-label="Rechercher les événements"
-              onClick={() => document.getElementById("events-featured")?.scrollIntoView({ behavior: "smooth" })}
-            >
-              <span aria-hidden="true">⌕</span>
+            <button type="submit" className="events-site-search-submit">
+              <Search size={16} aria-hidden="true" />
+              <span>Rechercher</span>
             </button>
-          </div>
-        </div>
-      </section>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                className="events-site-search-reset"
+                onClick={() => {
+                  setSearchQuery("");
+                  setLocationQuery("");
+                  setActiveCat("tous");
+                  setShowAllEvents(false);
+                }}
+              >
+                <RotateCcw size={15} aria-hidden="true" />
+                <span>Effacer</span>
+              </button>
+            )}
+        </form>
 
-      <main className="events-site-content" id="events-featured">
         <header className="events-site-section-heading">
-          <span>À venir à l’EGC</span>
-          <h2>
-            {activeCat === "tous"
-              ? "Événements à découvrir"
-              : CATEGORIES.find((category) => category.key === activeCat)?.label}
-          </h2>
+          <span>LE CALENDRIER DE LA COMMUNAUTÉ</span>
+          <h2>À venir à l’EGC</h2>
           <p>Retrouvez les prochains rendez-vous de notre communauté.</p>
         </header>
 
-        {filteredEvents.length === 0 ? (
-          <div className="events-site-empty-state">
-            <p>
-              {eventsUnavailable
-                ? "Les événements ne sont pas disponibles pour le moment. Réessayez plus tard."
-                : "Aucun événement ne correspond à votre recherche."}
-            </p>
-          </div>
-        ) : (
-          <>
-            <div className="events-site-grid">
-              {visibleWebEvents.map((event) => {
-                const cardSpeakerImage = event.orateurImage
-                  ? getEventImageUrl(event.orateurImage)
-                  : getSpeakerPortrait(event.orateur);
+        <p className="events-site-result-count" role="status" aria-live="polite">
+          {filteredEvents.length} {filteredEvents.length === 1 ? "événement" : "événements"}
+        </p>
 
-                return (
-                  <article className="events-site-card" key={event.id}>
-                    <button
-                      type="button"
-                      aria-haspopup="dialog"
-                      className="events-site-card-open"
-                      onClick={() => setSelectedEvent(event)}
-                    >
-                      <span className="events-site-card-image">
-                        <img
-                          src={getEventImageUrl(event.image || event.img)}
-                          onError={(eventTarget) => {
-                            eventTarget.currentTarget.onerror = null;
-                            eventTarget.currentTarget.src = fallbackImage;
-                          }}
-                          alt=""
-                        />
-                        <span className="events-site-card-category">{getEventCategory(event)}</span>
-                      </span>
-                      <span className="events-site-card-copy">
-                        <span className="events-site-card-title">{getEventTitle(event)}</span>
-                        <span className="events-site-card-meta">
-                          <span aria-hidden="true">◷</span>
-                          {event.date || event.dateEvent || "Date à confirmer"}
-                        </span>
-                        <span className="events-site-card-footer">
-                          <span>
-                            <small>Organisé par</small>
-                            <strong>{event.orateur || "Église Glorieuse du Christ"}</strong>
-                          </span>
-                          {cardSpeakerImage && (
-                            <img
-                              className="events-site-card-avatar"
-                              src={cardSpeakerImage}
-                              alt=""
-                              onError={(eventTarget) => {
-                                eventTarget.currentTarget.style.display = "none";
-                              }}
-                            />
-                          )}
-                          <span className="events-site-card-arrow" aria-hidden="true">↗</span>
-                        </span>
-                      </span>
-                    </button>
-                  </article>
-                );
-              })}
+        <div className="events-site-results" id="events-list">
+          {filteredEvents.length === 0 ? (
+            <div className="events-site-empty-state">
+              <p>
+                {eventsUnavailable && EVENTS.length === 0
+                  ? "Les événements ne sont pas disponibles pour le moment. Réessayez plus tard."
+                  : hasActiveFilters
+                    ? "Aucun événement ne correspond à ces filtres."
+                    : "Aucun événement à venir pour le moment."}
+              </p>
             </div>
-            {filteredEvents.length > 6 && (
-              <button
-                type="button"
-                className="events-site-more"
-                onClick={() => setShowAllEvents((showing) => !showing)}
+          ) : (
+            <>
+              <div
+                className="events-site-grid"
+                key={`${activeCat}-${normalizedLocation}-${normalizedSearch}-${visibleWebEvents.map((event) => event.id).join(",")}`}
               >
-                {showAllEvents ? "Afficher moins" : "Voir plus d’événements"}
-                <span aria-hidden="true">{showAllEvents ? "↑" : "→"}</span>
-              </button>
-            )}
-          </>
-        )}
+                {visibleWebEvents.map((event) => {
+                  const cardSpeakerImage = event.orateurImage
+                    ? getEventImageUrl(event.orateurImage)
+                    : getSpeakerPortrait(event.orateur);
+                  const eventDate = event.date || event.dateEvent || "Date à confirmer";
+
+                  return (
+                    <article className="events-site-card" key={event.id}>
+                      <button
+                        type="button"
+                        aria-haspopup="dialog"
+                        aria-label={`Voir les détails de ${getEventTitle(event)}`}
+                        className="events-site-card-open"
+                        onClick={() => setSelectedEvent(event)}
+                      >
+                        <span className="events-site-card-image">
+                          <img
+                            src={getEventImageUrl(event.image || event.img)}
+                            onError={(eventTarget) => {
+                              eventTarget.currentTarget.onerror = null;
+                              eventTarget.currentTarget.src = fallbackImage;
+                            }}
+                            alt=""
+                          />
+                          <span className="events-site-card-category">{getEventCategory(event)}</span>
+                        </span>
+                        <span className="events-site-card-copy">
+                          <span className="events-site-card-title">{getEventTitle(event)}</span>
+                          <span className="events-site-card-meta">
+                            <span><CalendarDays size={14} aria-hidden="true" />{eventDate}</span>
+                            {event.lieu && (
+                              <span><MapPin size={14} aria-hidden="true" />{event.lieu}</span>
+                            )}
+                          </span>
+                          <span className="events-site-card-description">
+                            {getEventDescription(event).length > 120
+                              ? `${getEventDescription(event).slice(0, 120)}…`
+                              : getEventDescription(event)}
+                          </span>
+                          <span className="events-site-card-footer">
+                            <span>
+                              <small>{event.orateur ? "Orateur" : "Organisé par"}</small>
+                              <strong>{event.orateur || "Église Glorieuse du Christ"}</strong>
+                            </span>
+                            {cardSpeakerImage && (
+                              <img
+                                className="events-site-card-avatar"
+                                src={cardSpeakerImage}
+                                alt=""
+                                onError={(eventTarget) => {
+                                  eventTarget.currentTarget.style.display = "none";
+                                }}
+                              />
+                            )}
+                            <span className="events-site-card-arrow">
+                              Découvrir <ArrowRight size={15} aria-hidden="true" />
+                            </span>
+                          </span>
+                        </span>
+                      </button>
+                    </article>
+                  );
+                })}
+              </div>
+              {filteredEvents.length > 6 && (
+                <button
+                  type="button"
+                  className="events-site-more"
+                  onClick={() => setShowAllEvents((showing) => !showing)}
+                >
+                  {showAllEvents ? "Afficher moins" : "Voir plus d’événements"}
+                  <ArrowRight size={16} aria-hidden="true" />
+                </button>
+              )}
+            </>
+          )}
+        </div>
       </main>
 
       {selectedEvent && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+          className="events-modal-backdrop events-site-modal-backdrop"
           onClick={(event) => {
             if (event.target === event.currentTarget) setSelectedEvent(null);
           }}
         >
           <div
-            className="event-details-modal bg-white rounded-3xl overflow-hidden w-[92%] max-w-md shadow-2xl"
+            className="event-details-modal events-site-modal-panel"
             role="dialog"
             aria-modal="true"
             aria-labelledby="event-details-title"
           >
-            <div className="relative h-52 overflow-hidden">
+            <div className="events-site-modal-hero">
               <img
                 src={getEventImageUrl(selectedEvent.image || selectedEvent.img)}
-                alt={getEventTitle(selectedEvent)}
-                className="w-full h-full object-cover"
+                alt=""
                 onError={(eventTarget) => {
                   eventTarget.currentTarget.onerror = null;
                   eventTarget.currentTarget.src = fallbackImage;
                 }}
               />
+              <span className="events-site-modal-category">{getEventCategory(selectedEvent)}</span>
               <button
                 type="button"
                 onClick={() => setSelectedEvent(null)}
                 aria-label="Fermer les détails de l’événement"
-                className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/40 backdrop-blur text-white text-lg flex items-center justify-center hover:bg-black/60 transition"
+                className="events-site-modal-close"
               >
-                ✕
+                <X size={18} aria-hidden="true" />
               </button>
-              <span className="absolute bottom-3 left-4 text-xs font-bold text-white/90 bg-black/30 backdrop-blur-sm rounded-full px-3 py-1">
-                {getEventCategory(selectedEvent)}
-              </span>
             </div>
-            <div className="p-6">
-              <h3
-                id="event-details-title"
-                className="font-display text-2xl font-bold text-stone-900 mb-2"
-              >
-                {getEventTitle(selectedEvent)}
-              </h3>
-              <p className="text-sm text-stone-500 leading-relaxed mb-5">
-                {getEventDescription(selectedEvent)}
+            <div className="events-site-modal-content">
+              <span className="events-site-modal-eyebrow">DÉTAILS DE L’ÉVÉNEMENT</span>
+              <h2 id="event-details-title">{getEventTitle(selectedEvent)}</h2>
+              <p className="events-site-modal-description">
+                {getEventDescription(selectedEvent) || "Les détails de cet événement seront bientôt disponibles."}
               </p>
-              <div className="grid grid-cols-2 gap-3">
-                {selectedEvent.orateur && (
-                  <div className="bg-blue-50 rounded-xl p-3 col-span-2">
-                    <p className="text-xs text-blue-600 mb-1 uppercase tracking-wide">
-                      Orateur
-                    </p>
-                    <div className="flex items-center gap-3">
-                      {selectedSpeakerImage && (
-                        <img
-                          src={selectedSpeakerImage}
-                          alt={selectedEvent.orateur}
-                          className="w-16 h-16 rounded-full object-cover"
-                          onError={(eventTarget) => {
-                            eventTarget.currentTarget.style.display = "none";
-                          }}
-                        />
-                      )}
-                      <p className="text-sm font-semibold text-blue-800">
-                        {selectedEvent.orateur}
-                      </p>
-                    </div>
+              {selectedEvent.orateur && (
+                <div className="events-site-modal-speaker">
+                  {selectedSpeakerImage && (
+                    <img
+                      src={selectedSpeakerImage}
+                      alt=""
+                      onError={(eventTarget) => {
+                        eventTarget.currentTarget.style.display = "none";
+                      }}
+                    />
+                  )}
+                  <div>
+                    <span>ORATEUR</span>
+                    <strong>{selectedEvent.orateur}</strong>
                   </div>
-                )}
-                <div className="bg-stone-50 rounded-xl p-3">
-                  <p className="text-xs text-stone-400 mb-1 uppercase tracking-wide">Date</p>
-                  <p className="text-sm font-semibold text-stone-700">
-                    {selectedEvent.date || selectedEvent.dateEvent || "À confirmer"}
-                  </p>
                 </div>
-                <div className="bg-stone-50 rounded-xl p-3">
-                  <p className="text-xs text-stone-400 mb-1 uppercase tracking-wide">Lieu</p>
-                  <p className="text-sm font-semibold text-stone-700">
-                    {selectedEvent.lieu || "À confirmer"}
-                  </p>
+              )}
+              <div className="events-site-modal-details">
+                <div>
+                  <span>DATE</span>
+                  <strong>{selectedEvent.date || selectedEvent.dateEvent || "À confirmer"}</strong>
                 </div>
-                <div className="bg-amber-50 rounded-xl p-3 col-span-2">
-                  <p className="text-xs text-amber-600 mb-1 uppercase tracking-wide">
-                    Fréquence
-                  </p>
-                  <p className="text-sm font-semibold text-amber-800">
-                    {selectedEvent.heure || selectedEvent.freq || "À confirmer"}
-                  </p>
+                <div>
+                  <span>LIEU</span>
+                  <strong>{selectedEvent.lieu || "À confirmer"}</strong>
+                </div>
+                <div>
+                  <span>HORAIRE</span>
+                  <strong>{selectedEvent.heure || selectedEvent.freq || "À confirmer"}</strong>
                 </div>
               </div>
+              <button
+                type="button"
+                className="events-site-modal-dismiss"
+                onClick={() => setSelectedEvent(null)}
+              >
+                Fermer les détails
+              </button>
             </div>
           </div>
         </div>

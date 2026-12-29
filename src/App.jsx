@@ -8,10 +8,14 @@ import {
   useCallback,
 } from "react";
 import { Link, Navigate, Routes, Route, useNavigate, useLocation } from "react-router-dom";
+import { filterUnexpiredAnnouncements } from "./services/announcements.js";
 import "./HomeDonation.css";
 import { Capacitor } from "@capacitor/core";
 import { StatusBar } from '@capacitor/status-bar';
 import "./nativeHomeEffects.css";
+import "./WebHomeMotion.css";
+import "./SecondaryEditorial.css";
+import EgcFullScreenMenu from "./components/EgcFullScreenMenu.jsx";
 import { WriteOnText } from "./components/WriteOnText.jsx";
 const RAILWAY_ADMIN_ENABLED = import.meta.env.VITE_RAILWAY_ADMIN === "true";
 const LocationMap = lazy(() => import("./components/LocationMap"));
@@ -33,6 +37,7 @@ const Prayer = lazy(() =>
 );
 const LectureBible = lazy(() => import("./components/LectureBible"));
 const About = lazy(() => import("./components/About"));
+const DownloadAppPage = lazy(() => import("./components/DownloadAppPage.jsx"));
 const Testimony = lazy(() => import("./components/Testimony"));
 const PrayerRequest = lazy(() => import("./components/CommunityModules").then((module) => ({ default: module.PrayerRequest })));
 const TestimonyLibrary = lazy(() => import("./components/CommunityModules").then((module) => ({ default: module.TestimonyLibrary })));
@@ -46,6 +51,7 @@ const AdminDashboard = RAILWAY_ADMIN_ENABLED
   : null;
 import logo from "./assets/logoNew-transparent.png";
 import lightModeLogo from "./assets/egc-logo-light.png";
+import staticLogo from "./assets/egc-logo-static.png";
 import communityPoster from "./assets/egc-community-poster.jpg";
 import donationBanner from "./assets/donation-section-banner.jpeg";
 import joinServiceImage from "./assets/join-service.jpeg";
@@ -91,8 +97,10 @@ import {
   BIBLE_CHAPTER_PROGRESS_UPDATED_EVENT,
   readCompletedBibleChapterCount,
 } from "./services/bibleChapterStats.js";
+import { observeImageSkeletons } from "./services/imageSkeletons.js";
 import { getSpeakerPortrait } from "./services/speakerPortraits.js";
 import { useNetworkStatus } from "./services/useNetworkStatus.js";
+import EditorialHomePage from "./components/EditorialHomePage.jsx";
 import imageLocal from "./assets/1234.jpg";
 import churchImage from "./assets/egc-worship.jpg";
 import homeHeroImage from "./assets/egc-home-hero.jpg";
@@ -723,6 +731,11 @@ export default function EgliseFoiVictoire() {
       window.location.hostname === "127.0.0.1" ||
       window.location.hostname === "railway.app" ||
       window.location.hostname.endsWith(".railway.app"));
+  const isAdminWeb =
+    isRailwayWeb ||
+    (RAILWAY_ADMIN_ENABLED &&
+      !isNativeApp &&
+      window.location.hostname === "egctest.trasenel.cg");
   const homeFeatures = isRailwayWeb
     ? [...FEATURES, RAILWAY_ADMIN_FEATURE]
     : FEATURES;
@@ -738,6 +751,7 @@ export default function EgliseFoiVictoire() {
   const [localHour, setLocalHour] = useState(() => new Date().getHours());
   const [localDayKey, setLocalDayKey] = useState(() => getLocalDateKey());
   const [webMenuOpen, setWebMenuOpen] = useState(false);
+  const closeWebMenu = useCallback(() => setWebMenuOpen(false), []);
   const [webDropdownOpen, setWebDropdownOpen] = useState("");
   const [homeSearchTerm, setHomeSearchTerm] = useState("");
   const [siteHeroFeatureIndex, setSiteHeroFeatureIndex] = useState(0);
@@ -746,11 +760,9 @@ export default function EgliseFoiVictoire() {
   const [carouselSlides, setCarouselSlides] = useState(() => {
     try {
       const cached = JSON.parse(localStorage.getItem("annonces") || "null");
-      return Array.isArray(cached)
-        ? cached
+      return filterUnexpiredAnnouncements(cached)
           .filter((announcement) => announcement.showInCarousel === true)
-          .slice(0, MAX_CAROUSEL_SLIDES)
-        : [];
+          .slice(0, MAX_CAROUSEL_SLIDES);
     } catch (error) {
       console.error("Impossible de lire les annonces en cache :", error);
       return [];
@@ -759,7 +771,7 @@ export default function EgliseFoiVictoire() {
   const [homeAnnouncements, setHomeAnnouncements] = useState(() => {
     try {
       const cached = JSON.parse(localStorage.getItem("annonces") || "[]");
-      return Array.isArray(cached) ? cached : [];
+      return filterUnexpiredAnnouncements(cached);
     } catch (error) {
       console.error("Impossible de lire les annonces de l’accueil en cache :", error);
       return [];
@@ -795,6 +807,11 @@ export default function EgliseFoiVictoire() {
   const lastScrollY = useRef(0);
   const scrollRef = useRef(null);
   const touchStartX = useRef(null);
+
+  useEffect(() => {
+    if (isNativeApp) return undefined;
+    return observeImageSkeletons();
+  }, [isNativeApp]);
 
   const handleHomeRowActivity = useCallback((rowId, isActive) => {
     if (isActive) setActiveHomeRowId(rowId);
@@ -903,7 +920,11 @@ export default function EgliseFoiVictoire() {
 
   const hideLayout =
     location.pathname === "/connexion" ||
-    (location.pathname === "/admin" && isRailwayWeb);
+    (location.pathname === "/admin" && isAdminWeb);
+  const isEditorialSecondaryPage =
+    !isNativeApp &&
+    location.pathname !== "/" &&
+    location.pathname !== "/admin";
   const webDesignClass =
     isVideoStyleDesign && location.pathname !== "/admin"
       ? ` app-video-design-preview${isDarkDesign ? " app-video-design-preview-dark" : ""}`
@@ -913,11 +934,22 @@ export default function EgliseFoiVictoire() {
   const activeNav = location.pathname.replace("/", "") || "home";
   // ─────────────────────────────────────────────────────────────────────────
 
+  useEffect(() => {
+    if (!isEditorialSecondaryPage) return undefined;
+
+    const fontStylesheet = document.createElement("link");
+    fontStylesheet.rel = "stylesheet";
+    fontStylesheet.href =
+      "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap";
+    document.head.appendChild(fontStylesheet);
+
+    return () => fontStylesheet.remove();
+  }, [isEditorialSecondaryPage]);
+
   useLayoutEffect(() => {
     if (
       isNativeApp ||
       !isVideoStyleDesign ||
-      hideLayout ||
       location.pathname === "/admin" ||
       typeof IntersectionObserver === "undefined"
     ) {
@@ -927,14 +959,19 @@ export default function EgliseFoiVictoire() {
     const root = scrollRef.current;
     if (!root) return undefined;
 
-    const selector = "section, article, h1, h2, h3, p, img, [class*='card' i]";
+    const isHomeRoute = location.pathname === "/";
+    const selector = isHomeRoute
+      ? ".egc-site-dashboard > .egc-site-hero, .egc-site-dashboard > .egc-site-finder, .egc-site-dashboard > .egc-popular, .egc-site-dashboard > .egc-why, .egc-site-dashboard > .home-section, .egc-site-dashboard .egc-service-card"
+      : "section, article, h1, h2, h3, p, img, [class*='card' i]";
     const observedTargets = new WeakSet();
     const revealObserver = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
-          const revealState = entry.isIntersecting ? "visible" : "pending";
-          if (entry.target.getAttribute("data-scroll-reveal") !== revealState) {
-            entry.target.setAttribute("data-scroll-reveal", revealState);
+          if (entry.isIntersecting) {
+            entry.target.setAttribute("data-scroll-reveal", "visible");
+            if (isHomeRoute) revealObserver.unobserve(entry.target);
+          } else if (!isHomeRoute && entry.target.getAttribute("data-scroll-reveal") !== "pending") {
+            entry.target.setAttribute("data-scroll-reveal", "pending");
           }
         });
       },
@@ -1010,10 +1047,12 @@ export default function EgliseFoiVictoire() {
   }, [hideLayout, isNativeApp, isVideoStyleDesign, location.pathname]);
 
   useEffect(() => {
-    if (location.pathname === "/plan-lecture-personnalise" && scrollRef.current) {
-      scrollRef.current.scrollTop = 0;
-    }
-  }, [location.pathname]);
+    if (!isEditorialSecondaryPage || !scrollRef.current) return;
+    scrollRef.current.scrollTo({
+      top: 0,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    });
+  }, [isEditorialSecondaryPage, location.pathname]);
 
 // Activer le plein écran au démarrage
 useEffect(() => {
@@ -1045,12 +1084,17 @@ useEffect(() => {
        try {
          const cached = await getOfflineData("cache:annonces");
          if (active && !requestController.signal.aborted && Array.isArray(cached)) {
-           setHomeAnnouncements(cached);
-           const cachedSlides = cached.filter(
+           const availableCached = filterUnexpiredAnnouncements(cached);
+           setHomeAnnouncements(availableCached);
+           const cachedSlides = availableCached.filter(
              (announcement) => announcement.showInCarousel === true,
            ).slice(0, MAX_CAROUSEL_SLIDES);
            setCarouselSlides(cachedSlides);
-           cacheAnnouncementImages(cached);
+           cacheAnnouncementImages(availableCached);
+           if (availableCached.length !== cached.length) {
+             await setOfflineData("cache:annonces", availableCached);
+             localStorage.setItem("annonces", JSON.stringify(availableCached));
+           }
          }
 
          if (!isOnline) {
@@ -1071,7 +1115,7 @@ useEffect(() => {
            throw new Error("Format de réponse des annonces invalide.");
          }
 
-         const slides = data.map((announcement) => ({
+         const slides = filterUnexpiredAnnouncements(data).map((announcement) => ({
            ...announcement,
            titre: announcement.titre ?? announcement.title,
            dateEvent: announcement.dateEvent ?? announcement.date ?? announcement.freq,
@@ -1106,6 +1150,64 @@ useEffect(() => {
        document.removeEventListener("visibilitychange", refreshWhenForegrounded);
      };
    }, [isOnline]);
+
+  useEffect(() => {
+    let active = true;
+    let pruning = false;
+    const pruneExpiredAnnouncements = async () => {
+      if (!active || pruning) return;
+      pruning = true;
+      try {
+        setHomeAnnouncements((current) => filterUnexpiredAnnouncements(current));
+        setSelectedAnnouncement((current) => (
+          current && filterUnexpiredAnnouncements([current]).length > 0
+            ? current
+            : null
+        ));
+        setCarouselSlides((current) => filterUnexpiredAnnouncements(current)
+          .filter((announcement) => announcement.showInCarousel === true)
+          .slice(0, MAX_CAROUSEL_SLIDES));
+
+        const [cached, ...legacyCaches] = await Promise.all([
+          getOfflineData("cache:annonces"),
+          Promise.resolve(localStorage.getItem("annonces")),
+          Promise.resolve(localStorage.getItem("evenements")),
+        ]);
+        if (!active) return;
+        if (Array.isArray(cached)) {
+          const available = filterUnexpiredAnnouncements(cached);
+          if (available.length !== cached.length) {
+            await setOfflineData("cache:annonces", available);
+          }
+        }
+        for (const [index, key] of ["annonces", "evenements"].entries()) {
+          const legacy = legacyCaches[index];
+          if (legacy === null) continue;
+          const parsed = JSON.parse(legacy);
+          if (Array.isArray(parsed)) {
+            const available = filterUnexpiredAnnouncements(parsed);
+            if (available.length !== parsed.length) {
+              localStorage.setItem(key, JSON.stringify(available));
+            }
+          }
+        }
+      } catch (error) {
+        console.error("Impossible de purger les annonces expirées du cache :", error);
+      } finally {
+        pruning = false;
+      }
+    };
+    const expiryTimer = window.setInterval(pruneExpiredAnnouncements, 15_000);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") pruneExpiredAnnouncements();
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      active = false;
+      window.clearInterval(expiryTimer);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, []);
 
   useEffect(() => {
     if (!isNativeApp || location.pathname !== "/") return undefined;
@@ -1547,33 +1649,17 @@ useEffect(() => {
             </button>
           </div>
         </div>
-        {webMenuOpen && (
-          <nav className="egc-site-mobile-nav" aria-label="Menu principal">
-            {[
-              ["Accueil", "/"],
-              ["L’Église", "/about"],
-              ["Communauté", "/impact-groups"],
-              ["Demande de prière", "/prayer"],
-              ["Lire la Bible", "/bible"],
-              ["Formations", "/formations"],
-              ["Actualités", "/events"],
-              ["Suivre le direct", "/live"],
-              ["Faire un don", "/give"],
-            ].map(([label, path]) => (
-              <Link key={path} to={path} onClick={() => setWebMenuOpen(false)}>
-                {label}
-              </Link>
-            ))}
-          </nav>
-        )}
+        <EgcFullScreenMenu open={webMenuOpen} onClose={closeWebMenu} />
       </header>
 
       <section className="egc-site-hero" aria-label="Bienvenue à l’Église Glorieuse du Christ">
         <div className="egc-site-hero-content">
           <span>ÉGLISE GLORIEUSE DU CHRIST · BRAZZAVILLE</span>
           <h1>
-            Croître jusqu’à
-            <em>manifester Christ dans sa plénitude</em>
+            <span className="egc-site-hero-line egc-site-hero-line-first">Croître jusqu’à</span>
+            <em className="egc-site-hero-line egc-site-hero-line-second">
+              manifester Christ dans sa plénitude
+            </em>
           </h1>
           <div className="egc-site-hero-focus">
             <span>À découvrir :</span>
@@ -1608,6 +1694,7 @@ useEffect(() => {
             }}
           >
             <svg
+              className="site-icon"
               aria-hidden="true"
               width="18"
               height="18"
@@ -1630,7 +1717,7 @@ useEffect(() => {
             <button type="submit">Rechercher</button>
           </form>
         </div>
-        {!isNativeApp && (
+        {!isNativeApp && location.pathname !== "/" && (
           <section className="egc-mobile-finder" aria-label="Explorer rapidement">
             <span>Explorer rapidement</span>
             <div className="egc-mobile-finder-tags">
@@ -2598,9 +2685,13 @@ useEffect(() => {
     </div>
   );
 
+  if (!isNativeApp && location.pathname === "/") {
+    return <EditorialHomePage announcements={homeAnnouncements} />;
+  }
+
   return (
     <div
-      className={`app-shell${isNativeApp ? " app-native" : " app-web"}${hideLayout ? " app-shell-fullscreen" : ""}${location.pathname === "/admin" ? " app-shell-admin" : ""}${activeNav === "home" ? " app-shell-home" : ""}${webDesignClass}`}
+      className={`app-shell${isNativeApp ? " app-native" : " app-web"}${hideLayout ? " app-shell-fullscreen" : ""}${location.pathname === "/admin" ? " app-shell-admin" : ""}${activeNav === "home" ? " app-shell-home" : ""}${!isNativeApp && location.pathname === "/PlanDeLecture" ? " app-shell-reading-plan" : ""}${isEditorialSecondaryPage ? " app-secondary-editorial" : ""}${webDesignClass}`}
       style={{
         "--app-bg": C.bg,
         "--app-card": C.card,
@@ -2653,7 +2744,7 @@ useEffect(() => {
   }}
 >
       {/* HEADER */}
-      {!hideLayout && (isNativeApp || location.pathname === "/") && (
+      {!hideLayout && (
       <header
         className="app-header"
         style={{
@@ -2674,7 +2765,13 @@ useEffect(() => {
             <Link to="/" className="web-brand-link" aria-label="EGC — Église Glorieuse du Christ, accueil">
               <img
                 className="app-logo"
-                src={isVideoStyleDesign ? (isDarkDesign ? logo : lightModeLogo) : (dark ? logo : lightModeLogo)}
+                src={
+                  location.pathname === "/PlanDeLecture"
+                    ? staticLogo
+                    : isVideoStyleDesign
+                      ? (isDarkDesign ? logo : lightModeLogo)
+                      : (dark ? logo : lightModeLogo)
+                }
                 alt=""
               />
               <span className="web-brand-name">Église Glorieuse du Christ</span>
@@ -2757,35 +2854,11 @@ useEffect(() => {
           </nav>
         )}
 
-        {!isNativeApp && webMenuOpen && (
-          <nav className="web-mobile-menu" aria-label="Menu principal du site">
-            {[
-              ["Accueil", "/"],
-              ["Église · Notre vision", "/about"],
-              ["Église · Nos assemblées", "/localisation"],
-              ["Communauté · Famille EGC", "/impact-groups"],
-              ["Communauté · Demande de prière", "/prayer"],
-              ["Communauté · Partager un témoignage", "/testimony"],
-              ["Ressources · Bible", "/bible"],
-              ["Ressources · Formations", "/formations"],
-              ["Actualités", "/events"],
-              ["Direct", "/live"],
-              ["Faire un don", "/give"],
-            ].map(([label, path]) => (
-              <button
-                key={path}
-                type="button"
-                className={location.pathname === path ? "is-active" : ""}
-                onClick={() => {
-                  navigate(path);
-                  setWebMenuOpen(false);
-                  setWebDropdownOpen("");
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </nav>
+        {!isNativeApp && (
+          <EgcFullScreenMenu
+            open={webMenuOpen}
+            onClose={closeWebMenu}
+          />
         )}
 
         <div className="app-header-actions">
@@ -2820,6 +2893,8 @@ useEffect(() => {
               className={`web-menu-toggle${webMenuOpen ? " is-open" : ""}`}
               aria-label={webMenuOpen ? "Fermer le menu" : "Ouvrir le menu"}
               aria-expanded={webMenuOpen}
+              aria-controls="egc-fullscreen-menu"
+              aria-haspopup="dialog"
               onClick={() => setWebMenuOpen((open) => !open)}
             >
               <span />
@@ -2858,7 +2933,7 @@ useEffect(() => {
           )}
         <div
           className={
-            location.pathname === "/admin" && isRailwayWeb
+            location.pathname === "/admin" && isAdminWeb
               ? "app-admin-route-content"
               : !isNativeApp &&
             !hideLayout &&
@@ -2881,10 +2956,11 @@ useEffect(() => {
             element={<Navigate to="/" replace />}
           />
           <Route path="/formations" element={<Formations dark={dark} native={Capacitor.getPlatform() === "android"} />} />
-          <Route path="/live" element={<Lives dark={dark} />} />
+          <Route path="/live" element={<Lives dark={dark} announcements={homeAnnouncements} />} />
           <Route path="/prayer" element={<PrayerRequest dark={dark} />} />
           <Route path="/LectureBible" element={<LectureBible dark={dark} native={isNativeApp} />} />
           <Route path="/about" element={<About dark={dark} />} />
+          <Route path="/telecharger" element={<DownloadAppPage dark={dark} />} />
           <Route path="/testimony" element={<TestimonyLibrary dark={dark} native={isNativeApp} />} />
           <Route path="/impact-groups" element={<ImpactGroups dark={dark} />} />
           <Route path="/search" element={<SearchPage dark={dark} />} />
@@ -2904,7 +2980,7 @@ useEffect(() => {
           <Route
             path="/admin"
             element={
-              isRailwayWeb
+              isAdminWeb
                 ? <OnlineAdmin />
                 : <Navigate to="/" replace />
             }
